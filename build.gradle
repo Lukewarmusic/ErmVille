@@ -1,0 +1,31 @@
+plugins { id 'application' }
+repositories { mavenCentral() }
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+application {
+    mainClass = 'ErmVille'
+    applicationDefaultJvmArgs = ['-Djava.awt.headless=true']
+}
+sourceSets.main.java.srcDirs = ['src']
+sourceSets.main.resources.srcDirs = ['assets']
+dependencies {
+    ['lwjgl', 'lwjgl-glfw', 'lwjgl-opengl'].each { module ->
+        implementation "org.lwjgl:${module}:3.3.6"
+        ['windows','linux','macos','macos-arm64'].each { platform ->
+            runtimeOnly "org.lwjgl:${module}:3.3.6:natives-${platform}"
+        }
+    }
+}
+tasks.named('run') {
+    if (System.getProperty('os.name').startsWith('Mac')) jvmArgs '-XstartOnFirstThread'
+}
+tasks.register('checkGame', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'Checks'
+}
+check.dependsOn checkGame
+tasks.named('jar') {
+    manifest { attributes 'Main-Class': 'ErmVille' }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from { configurations.runtimeClasspath.collect { zipTree(it) } }
+    exclude 'META-INF/versions/**', 'META-INF/*.SF', 'META-INF/*.RSA','module-info.class'
+}
