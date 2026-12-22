@@ -1,0 +1,179 @@
+import java.nio.*;
+import org.lwjgl.BufferUtils;
+import static org.lwjgl.opengl.GL33C.*;
+import static java.lang.Math.*;
+
+/** A batch of oriented boxes, with one affine transform per part. */
+final class Models {
+    final int program,vao=glGenVertexArrays(),buffer=glGenBuffers(),empty=glGenVertexArrays();
+    final FloatBuffer data=BufferUtils.createFloatBuffer(16*4096);
+    double x,y,z,c,s,tilt,flash;
+    int u(String name){return glGetUniformLocation(program,name);}
+    Models()throws Exception{
+        try(var a=World.asset("model.vert");var b=World.asset("model.frag")){
+            program=Renderer.program(new String(a.readAllBytes()),new String(b.readAllBytes()));
+        }
+        glUseProgram(program);glUniform1i(u("materials"),2);glUniform1i(u("tiles"),1);glUniform1i(u("grid"),0);
+        glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,buffer);
+        for(int i=0;i<5;i++){
+            glEnableVertexAttribArray(i);
+            glVertexAttribPointer(i,i==4?4:3,GL_FLOAT,false,64,i*12L);
+            glVertexAttribDivisor(i,1);
+        }
+        glBindVertexArray(empty);
+    }
+    void flush(int pass){
+        if(data.position()==0)return;
+        glUseProgram(program);glUniform1i(u("pass"),pass);
+        glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,buffer);
+        int count=data.position()/16;
+        glBufferData(GL_ARRAY_BUFFER,data.flip(),GL_STREAM_DRAW);
+        glDrawArraysInstanced(GL_TRIANGLES,0,36,count);
+        data.clear();glBindVertexArray(empty);
+    }
+    void at(double x,double y,double z,double angle){
+        this.x=x;this.y=y;this.z=z;c=cos(angle);s=sin(angle);tilt=flash=0;
+    }
+    void vec(double a,double b,double d){data.put((float)a).put((float)b).put((float)d);}
+    void box(double a,double b,double d,double w,double h,double l,int rgb){part(a,b,d,w,h,l,rgb,0,0);}
+    void part(double a,double b,double d,double w,double h,double l,int rgb,int tile,double pitch){
+        if(data.remaining()<16)flush(0);
+        double t=sin(tilt),r=cos(tilt),v=d*r+b*t;
+        vec(x+a*c+v*s,y+b*r-d*t,z-a*s+v*c);
+        t=sin(tilt+pitch);r=cos(tilt+pitch);
+        vec(c*w,0,-s*w);vec(s*t*h,r*h,c*t*h);vec(s*r*l,-t*l,c*r*l);
+        vec((rgb>>16&255)/255.+flash,(rgb>>8&255)/255.-flash*.45,(rgb&255)/255.-flash*.45);
+        data.put(tile);
+    }
+    void item(int id,double a,double b,double d,double size){
+        if(id==0)return;
+        if(World.placeable(id)&&!World.plant(id)){
+            part(a,b,d,size,size,size,0xffffff,id,0);return;
+        }
+        if(id>=28&&id<=36||id==51||id==46||id==24){
+            int metal=id==51?0xa2acb7:id<31?0xc8945e:id<34?0x869299:0xd8e1e4;
+            box(a,b,d,size*.14,size*1.45,size*.14,0x784124);
+            int type=(id-28)%3;
+            if(id==24)part(a,b+size,d,size*.24,size*.45,size*.24,0xffd465,-1,0);
+            else if(id==51){
+                box(a,b+size*.26,d,size*.62,size*.12,size*.2,0xe7b854);
+                box(a,b+size*1.4,d,size*.26,size*1.1,size*.13,metal);
+            }else if(id!=46){
+                box(a,b+size*1.28,d,size*(type==0?1.:.39),size*(type==0?.2:.57),size*.2,metal);
+                if(type==0)for(int i=-1;i<=1;i+=2)box(a+i*size*.95,b+size,d,size*.17,size*.24,size*.16,metal);
+                if(type==1)box(a-size*.49,b+size*1.2,d,size*.24,size*.69,size*.21,metal);
+            }
+        }else part(a,b,d,size,size,.025,0xffffff,id,0);
+    }
+    void person(Profile p,double walk,double wave,boolean ghost,int held){
+        int skin=p.color(0),hair=p.color(1),shirt=p.color(2),pants=p.color(3);
+        box(0,.985,0,.253,.325,.15,shirt);
+        box(0,.73,0,.26,.057,.161,0x4c352d);
+        box(0,.74,.17,.065,.045,.013,0xedb751);
+        box(0,1.046,.153,.018,.25,.009,0x20383b);
+        box(0,1.27,0,.27,.07,.175,0xe6c286);
+        box(.145,1.11,.158,.067,.065,.01,0xeee5cf);
+        box(0,1.54,0,.234,.222,.212,skin);
+        if(p.style!=4){
+            box(0,1.752,0,.25,.061,.229,hair);
+            box(0,p.style==2?1.48:1.604,-.194,.249,p.style==2?.27:.114,.058,hair);
+            if(p.style==1)box(.104,1.69,.2,.145,.056,.04,hair);
+            if(p.style==3)box(0,1.8,-.195,.12,.11,.12,hair);
+        }
+        for(int j=-1;j<=1;j+=2){
+            if(p.style!=4)box(.226*j,1.658,-.03,.025,.087,.176,hair);
+            part(.106*j,1.54,.215,.058,.04,.009,0xfff9ed,ghost?-1:0,0);
+            if(!ghost)box(.095*j,1.54,.227,.026,.039,.009,p.color(4));
+            box(.11*j,1.614,.216,.061,.012,.011,hair);
+            double leg=j*walk*.59,arm=-leg+(j<0?wave:0);
+            part(j*.128,.69-.29*cos(leg),-.29*sin(leg),.116,.3,.128,pants,0,leg);
+            part(j*.128,.69-.59*cos(leg),.034-.59*sin(leg),.123,.099,.168,0x46332e,0,leg);
+            part(j*.349,1.236-.215*cos(arm),-.215*sin(arm),.096,.24,.126,shirt,0,arm);
+            part(j*.349,1.236-.49*cos(arm),-.49*sin(arm),.09,.106,.109,skin,0,arm);
+            if(j<0)item(held,-.36,1.24-.49*cos(arm),.22-.49*sin(arm),.126);
+        }
+        box(0,1.411,.217,.052,.012,.009,0x823f35);
+        box(0,1,-.204,.205,.248,.082,0x79452b);
+        box(0,1.136,-.29,.21,.073,.018,0xb37947);
+        box(0,1.056,-.31,.037,.051,.012,0xf2c677);
+    }
+    void hand(Profile p,World w,double swing){
+        double b=sin(w.stride)*w.gait;
+        at(.416-.115*swing+.013*b,-.298+.098*swing+.012*b,.685+.12*swing,-.57);
+        tilt=-.32+.38*swing;
+        box(0,0,-.254,.088,.089,.18,p.color(2));
+        box(0,0,-.102,.092,.094,.046,0x244046);
+        box(0,0,-.073,.094,.095,.015,0xe4b864);
+        int skin=p.color(0);
+        box(0,0,.006,.08,.081,.091,skin);
+        box(-.079,.04,.052,.039,.043,.067,skin);
+        for(int i=0;i<4;i++)box(.006,.059-i*.038,.094,.076,.018,.037,skin);
+        item(w.item(),-.055,.12,.145,.106);
+    }
+    void animal(World.Entity e,double time){
+        at(e.x,e.y,e.z,e.heading);flash=max(0,e.flash*2);
+        int k=e.kind,ink=0x28212a,cream=0xffe6c2;
+        double step=sin(e.walk),wag=sin(time*3+e.x);
+        if(k==3||k==4){box(0,0,0,.04,.04,.29,0xff993d);return;}
+        if(k==7){
+            for(int i=0;i<8;i++)box(.06*sin(time*4+i),.099+.028*cos(i+time*5),.35-.10*i,.09,.085,.059,i%2==0?0xc66363:0xf39a84);
+            for(int i=-1;i<=1;i+=2)box(.06*sin(time*4)+.051*i,.13+.028*cos(time*5),.41,.016,.024,.012,ink);
+            return;
+        }
+        if(k==1||k==8){
+            int shell=k==8?0x362636:0x724078;
+            box(0,.41,-.19,.32,.235,.328,shell);
+            box(0,.35,.267,.254,.181,.194,ink);
+            for(int i=-1;i<=1;i+=2){
+                for(int n=0;n<3;n++)part(i*(.068+.073*n),.39-.016*n,.465,.027,.041,.012,k==8?0xff4233:0xffb546,-1,0);
+                box(.124*i,.192,.45,.033,.086,.035,cream);
+                for(int j=0;j<4;j++){
+                    double dz=(j-1.5)*.281+i*step*.069,dy=sin(e.walk+j*PI)*i*.072;
+                    box(.426*i,.344+dy,dz,.238,.05,.056,shell);
+                    box(.646*i,.19+dy,dz,.053,.19,.057,ink);
+                }
+            }
+            return;
+        }
+        if(k==2){
+            box(0,.94,0,.31,.41,.21,0x204649);
+            box(0,1.55,0,.28,.26,.25,cream);
+            for(int i=-1;i<=1;i+=2){
+                box(i*.13,1.55,.25,.061,.078,.03,ink);
+                box(i*.22,1.87,0,.054,.21,.045,0x9c6b52);
+                box(i*.15,.3,i*step*.11,.073,.31,.09,cream);
+                box(i*.36,1.12,.15,.065,.08,.28,cream);
+            }
+            return;
+        }
+        boolean cow=k==5,fox=k==0;
+        double h=cow?.87:fox?.447:.542,w=cow?.395:fox?.26:.345,l=cow?.62:.455;
+        int coat=cow?0xf1e4cb:fox?0xe96722:0xf59a94;
+        box(0,h,0,w,h*.47,l,coat);
+        box(0,h+.18,l,.316,.27,.26,cow?0x503834:coat);
+        box(0,h+.069,l+.276,.197,.105,.073,fox?cream:0xe4817c);
+        if(fox){
+            box(0,h+.12,l+.35,.054,.046,.029,ink);
+            box(wag*.1,h+.13,-.67,.125,.14,.32,coat);
+            box(wag*.1,h+.13,-.965,.132,.143,.117,cream);
+        }else box(wag*.05,h+.06,-l-.054,.042,cow?.3:.089,.062,cow?ink:0xd97785);
+        if(cow){
+            box(.14,h+.315,-.21,.263,.102,.27,ink);
+            box(-.262,h-.03,.14,.14,.26,.21,ink);
+            box(.31,h,-.31,.094,.273,.22,ink);
+            box(0,h+.266,l+.262,.072,.182,.012,cream);
+        }
+        for(int i=-1;i<=1;i+=2){
+            box(.19*i,h+.24,l+.264,.044,.058,.014,ink);
+            box(.18*i,h+.262,l+.28,.015,.017,.004,0xffffff);
+            box(i*.26,h+.474,l,.077,fox?.137:.068,.085,cow||fox?ink:0xdd7378);
+            if(cow)box(i*.189,h+.52,l-.081,.047,.127,.048,cream);
+            if(!fox)box(i*.088,h+.071,l+.354,.034,.037,.012,0x743f41);
+            for(int j=-1;j<=1;j+=2){
+                double zz=l*.62*j+step*i*j*.106;
+                box(i*w*.64,h*.292,zz,w*.255,h*.3,w*.255,fox?ink:coat);
+                box(i*w*.64,.064,zz,w*.26,.066,w*.26,ink);
+            }
+        }
+    }
+}

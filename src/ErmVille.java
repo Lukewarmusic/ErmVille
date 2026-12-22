@@ -20,6 +20,27 @@ public final class ErmVille {
     int pending=-1;
     final Path saves=Path.of(System.getProperty("user.home"),".ermville");
     Path active;
+    final Path settings=saves.resolve("player.dat");
+    Profile previous;
+    boolean dragging,dirty,toggleDisplay;
+    int[] oldX={0},oldY={0},oldW={1600},oldH={900};
+    void fullscreen(){
+        if(glfwGetWindowMonitor(window)==0){
+            glfwGetWindowPos(window,oldX,oldY);glfwGetWindowSize(window,oldW,oldH);
+            long monitor=glfwGetPrimaryMonitor();var mode=glfwGetVideoMode(monitor);
+            if(mode!=null)glfwSetWindowMonitor(window,monitor,0,0,mode.width(),mode.height(),mode.refreshRate());
+        }else glfwSetWindowMonitor(window,0,oldX[0],oldY[0],oldW[0],oldH[0],GLFW_DONT_CARE);
+        looking=false;
+    }
+    int afterCreate=-1,returnScreen;
+    void openEditor(int next){
+        returnScreen=ui.screen;afterCreate=next;previous=ui.profile;
+        ui.profile=previous.copy();screen(Hud.CREATE);
+    }
+    void view(){
+        ui.profile.third=!ui.profile.third;dirty=true;
+        world.message(ui.profile.third?"Third person":"First person");
+    }
     ErmVille(long win)throws Exception{
         window=win;
         renderer=new Renderer();ui=new Hud();
@@ -35,13 +56,18 @@ public final class ErmVille {
             }else{
                 ui.mx=(int)(x*logicalWidth()/max(1,winWidth[0]));
                 ui.my=(int)(y*720/max(1,winHeight[0]));
+                if(dragging){ui.slider();dirty=true;}
             }
         });
         glfwSetMouseButtonCallback(win,(handle,button,state,mods)->{
             if(ui.screen==Hud.PLAY){
                 if(button==GLFW_MOUSE_BUTTON_LEFT)mining=state==GLFW_PRESS;
                 if(button==GLFW_MOUSE_BUTTON_RIGHT){using=state==GLFW_PRESS;placeDelay=0;}
-            }else if(button==GLFW_MOUSE_BUTTON_LEFT&&state==GLFW_PRESS)pending=ui.action();
+            }else if(button==GLFW_MOUSE_BUTTON_LEFT){
+                dragging=state==GLFW_PRESS&&ui.action()==Hud.FOV;
+                if(dragging){ui.slider();dirty=true;}
+                else if(state==GLFW_PRESS)pending=ui.action();
+            }
         });
         glfwSetScrollCallback(win,(handle,x,y)->{
             int d=(int)signum(y);
@@ -59,13 +85,25 @@ public final class ErmVille {
     }
     int logicalWidth(){return max(960,(int)round(720.*ww/max(1,wh)));}
     void select(int i){world.slot=i;progress=0;world.message(ui.names[world.item()]);}
-    void scroll(int d){ui.scroll=clamp(ui.scroll+d,0,World.RECIPES.length-8);}
+    void scroll(int d){
+        for(int j=1;j<=World.RECIPES.length;j++){
+            int i=Math.floorMod(ui.recipe+d*j,World.RECIPES.length);
+            if(!ui.ready||world.can(World.RECIPES[i])){ui.recipe=i;break;}
+        }
+    }
     void screen(int mode){
-        ui.screen=mode;ui.scroll=0;
+        ui.screen=mode;ui.recipe=0;ui.ready=dragging=false;ui.buttons.clear();ui.lastHash=-1;
         mining=using=looking=false;target=null;progress=0;
         glfwSetInputMode(window,GLFW_CURSOR,mode==Hud.PLAY?GLFW_CURSOR_DISABLED:GLFW_CURSOR_NORMAL);
     }
     void keyDown(int k){
+        if(k==GLFW_KEY_F11){toggleDisplay=true;return;}
+        if(ui.screen==Hud.CREATE){
+            if(k==GLFW_KEY_ESCAPE)pending=Hud.CANCEL;
+            if(k==GLFW_KEY_ENTER)pending=Hud.ACCEPT;
+            return;
+        }
+        if(k==GLFW_KEY_F5&&ui.screen!=Hud.TITLE)view();
         if(k==GLFW_KEY_F4){renderer.cycle();world.message("Graphics   "+renderer.mode());}
         if(k==GLFW_KEY_F3)ui.debug=!ui.debug;
         if(ui.screen==Hud.TITLE){
@@ -89,9 +127,11 @@ public final class ErmVille {
     void action(int a)throws IOException{
         switch(a){
             case Hud.SURVIVAL,Hud.CREATIVE -> {
+                if(!ui.profile.created){openEditor(a);return;}
                 boolean creative=a==Hud.CREATIVE;
                 Path path=saves.resolve(creative?"creative.evm":"survival.evm");
                 world=World.load(path,creative);active=path;
+                world.encounter(java.util.concurrent.ThreadLocalRandom.current().nextInt(100));
                 screen(Hud.PLAY);
                 world.message(creative?"E   Blocks     G   Flight     Space / Shift   Up / Down":"Hold left to break a log     E   Craft     Right click   Place");
                 world.notice=6;
@@ -105,13 +145,25 @@ public final class ErmVille {
             case Hud.QUALITY -> renderer.cycle();
             case Hud.HOME -> {world.home();screen(Hud.PLAY);}
             case Hud.PEACE -> world.peaceful=!world.peaceful;
-            case Hud.BACK -> scroll(-1);
-            case Hud.NEXT -> scroll(1);
+            case Hud.EDIT -> openEditor(-1);
+            case Hud.CANCEL -> {ui.profile=previous;screen(returnScreen);}
+            case Hud.ACCEPT -> {
+                ui.profile.created=true;dirty=true;screen(returnScreen);
+                if(afterCreate!=-1)action(afterCreate);
+            }
+            case Hud.HAIR -> ui.profile.style=(ui.profile.style+1)%Profile.STYLES.length;
+            case Hud.VIEW -> view();
+            case Hud.FILTER -> {ui.ready=!ui.ready;if(ui.ready&&!world.can(World.RECIPES[ui.recipe]))scroll(1);}
+            case Hud.MAKE -> {
+                int[] r=World.RECIPES[ui.recipe];
+                if(world.craft(r))world.message("Made "+ui.names[r[0]]);
+                if(ui.ready&&!world.can(r))scroll(1);
+            }
             default -> {
-                if(a>=Hud.CRAFT){
-                    int[] r=World.RECIPES[a-Hud.CRAFT];
-                    if(world.craft(r))world.message("Made "+ui.names[r[0]]);
-                }else if(a>=Hud.EQUIP){
+                if(a>=Hud.SWATCH){
+                    int k=a-Hud.SWATCH;ui.profile.palette[k/10]=k%10;
+                }else if(a>=Hud.CRAFT)ui.recipe=a-Hud.CRAFT;
+                else if(a>=Hud.EQUIP){
                     world.equip(a-Hud.EQUIP);select(world.slot);screen(Hud.PLAY);
                 }
             }
@@ -127,13 +179,14 @@ public final class ErmVille {
         for(int i=0;i<n;i++){
             w.move(dt/n,right,ahead,up,down,run);w.wildlife(dt/n);w.hour+=dt/(42*n);
         }
+        if(w.picked!=0){w.message("+"+w.pickedCount+"  "+ui.names[w.picked]);w.picked=0;}
         swing-=dt;placeDelay-=dt;
         World.Hit h=w.aim();
         if(target==null||h==null||h.a()!=target.a()||h.b()!=target.b()||h.c()!=target.c())progress=0;
         target=h;
         if(using&&placeDelay<=0&&h!=null){
             if(!w.creative&&(h.id()==16||h.id()==55)&&!down){
-                screen(Hud.BAG);ui.scroll=h.id()==55?11:4;return;
+                screen(Hud.BAG);ui.recipe=h.id()==55?12:4;return;
             }
             if(w.place(h)){swing=.11;progress=0;}
             placeDelay=.185;
@@ -145,20 +198,24 @@ public final class ErmVille {
         if(!reason.isEmpty()){w.message(reason);progress=0;return;}
         progress+=dt/w.duration(h.id());
         if(progress>=1){
-            if(w.mine(h)){swing=.09;if(!w.creative)w.message("+1 "+ui.names[h.id()==39?48:h.id()]);}
+            if(w.mine(h))swing=.16;
             progress=0;
         }
     }
     void draw(double time){
         var hud=ui.draw(world,renderer,logicalWidth(),fps,progress,swing>0);
-        renderer.render(world,ww,wh,time,target,progress,hud);
+        renderer.render(world,ww,wh,time,target,progress,hud,ui,swing);
     }
     void loop()throws Exception{
+        ui.profile=Profile.load(settings);
         double last=glfwGetTime(),since=last,saved=last;
         int frames=0;
         while(!glfwWindowShouldClose(window)){
-            glfwPollEvents();dimensions();
+            glfwPollEvents();
+            if(toggleDisplay){toggleDisplay=false;fullscreen();}
+            dimensions();
             if(pending!=-1){int a=pending;pending=-1;action(a);}
+            if(dirty&&!dragging&&ui.screen!=Hud.CREATE){ui.profile.save(settings);dirty=false;}
             if(ww<1||wh<1||glfwGetWindowAttrib(window,GLFW_ICONIFIED)!=0){glfwWaitEventsTimeout(.25);continue;}
             double now=glfwGetTime(),dt=min(.1,now-last);last=now;
             if(ui.screen==Hud.PLAY)tick(dt);
@@ -171,38 +228,77 @@ public final class ErmVille {
                 since=now;frames=0;
             }
         }
+        if(dirty)(ui.screen==Hud.CREATE?previous:ui.profile).save(settings);
         if(active!=null)world.save(active);
     }
     void test(Path dir)throws Exception{
         Files.createDirectories(dir);renderer.scale=1;
-        for(String s:List.of("title","survival","backpack","creative","night")){
+        action(Hud.EDIT);action(Hud.SWATCH+24);action(Hud.HAIR);
+        Checks.check(ui.profile.palette[2]==4&&ui.profile.style==2,"change appearance");
+        action(Hud.CANCEL);Checks.check(ui.profile.style==1,"cancel appearance");
+        ui.cx=640;ui.mx=900;ui.slider();Checks.check(ui.profile.fov==120,"max FOV");
+        ui.mx=0;ui.slider();Checks.check(ui.profile.fov==60,"min FOV");
+        ui.profile.fov=96;
+        for(String s:List.of("title","creator","survival","drops","backpack","third","pause","creative","night","water","animals","echo","underwater")){
+            if(s.equals("creator"))screen(Hud.CREATE);
             if(s.equals("survival"))screen(Hud.PLAY);
+            if(s.equals("drops")){
+                world.drop(5,1,64.7,26.25,76);world.add(5,3);world.add(15,5);world.add(46,2);
+                world.add(28,1);world.equip(28);world.pitch=-.35;
+            }
+            if(s.equals("third")){screen(Hud.PLAY);ui.profile.third=true;}
+            if(s.equals("pause"))screen(Hud.PAUSE);
+            if(s.equals("water")){world.hour=9;world.yaw=-.86;world.pitch=-.28;world.y+=2;ui.profile.third=false;}
+            if(s.equals("animals")){
+                world.home();world.entities.clear();world.pitch=-.24;world.slot=0;
+                world.set(66,26,75,0);world.set(67,26,75,0);
+                for(int i=0;i<4;i++)world.entities.add(new World.Entity(5+i,61.5+i*2,26,74));
+            }
             if(s.equals("backpack"))screen(Hud.BAG);
-            if(s.equals("creative"))world=new World(true);
+            if(s.equals("creative")){world=new World(true);screen(Hud.BAG);}
             if(s.equals("night")){
                 screen(Hud.PLAY);world.hour=22;world.set(62,26,76,24);
                 world.wildlife(.01);
             }
+            if(s.equals("echo")){
+                world.echo=new World.Entity(9,64.5,26,73);world.pitch=-.07;world.hour=19;
+            }
+            if(s.equals("underwater")){
+                world.echo=null;world.hour=12;
+                for(int i=-3;i<=3;i++)for(int j=0;j<=2;j++)for(int k=-3;k<=1;k++)world.set(64+i,26+j,78+k,11);
+            }
             draw(2);Renderer.snapshot(ww,wh,dir.resolve(s+".png"));
             if(glGetError()!=GL_NO_ERROR)throw new IllegalStateException("Render failed in "+s);
+            if(s.equals("backpack")){
+                action(Hud.FILTER);action(Hud.CRAFT);action(Hud.MAKE);
+                Checks.check(world.inv[5]==2&&world.inv[15]==9,"craft selection");
+            }
         }
         System.out.println("Graphics checks passed");
+    }
+    static void initGraphics(boolean test){
+        // On Windows, use the same driver as the game without showing a test window.
+        boolean headless=test&&!System.getProperty("os.name").startsWith("Windows");
+        if(headless)glfwInitHint(GLFW_PLATFORM,GLFW_PLATFORM_NULL);
+        if(!glfwInit())throw new IllegalStateException("Cannot start GLFW");
+        if(headless)glfwWindowHint(GLFW_CONTEXT_CREATION_API,GLFW_EGL_CONTEXT_API);
+        if(test)glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
+        glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT,GLFW_TRUE);
     }
     public static void main(String[] args)throws Exception{
         System.setProperty("java.awt.headless","true");
         boolean test=args.length>0&&args[0].equals("--test");
         if(args.length>0&&args[0].equals("--check")){Checks.main(new String[0]);return;}
         GLFWErrorCallback.createPrint(System.err).set();
-        if(test)glfwInitHint(GLFW_PLATFORM,GLFW_PLATFORM_NULL);
-        if(!glfwInit())throw new IllegalStateException("Cannot start GLFW");
         long win=0;
         try{
-            if(test)glfwWindowHint(GLFW_CONTEXT_CREATION_API,GLFW_EGL_CONTEXT_API);
-            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
-            glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_CORE_PROFILE);
-            glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT,GLFW_TRUE);
-            win=glfwCreateWindow(test?960:1280,test?540:720,"ErmVille",0,0);
+            initGraphics(test);
+            win=glfwCreateWindow(test?1280:1600,test?720:900,"ErmVille",0,0);
             if(win==0)throw new IllegalStateException("ErmVille requires OpenGL 3.3");
+            if(!test)glfwMaximizeWindow(win);
             glfwSetWindowSizeLimits(win,800,450,GLFW_DONT_CARE,GLFW_DONT_CARE);
             glfwSetWindowAspectRatio(win,16,9);
             glfwMakeContextCurrent(win);glfwSwapInterval(1);GL.createCapabilities();

@@ -14,23 +14,18 @@ public final class PcCheck {
         report.append(message).append(System.lineSeparator());
     }
     public static void main(String[] args) throws Exception {
+        boolean stress=Arrays.asList(args).contains("--stress");
         boolean smoke = Arrays.asList(args).contains("--smoke");
         Files.createDirectories(Path.of("build"));
-        Path out = Path.of("build",smoke?"smoke.txt":"pc-check.txt");
-        log(smoke?"Headless validation only":"ErmVille desktop benchmark");
+        Path out = Path.of("build",smoke?"smoke.txt":stress?"stress.txt":"pc-check.txt");
+        log(smoke?"Graphics validation only":"ErmVille desktop benchmark");
         log(System.getProperty("os.name")+" "+System.getProperty("os.arch")+" / Java "+Runtime.version());
         long window=0;
         try {
             Checks.main(new String[0]);
             log("Gameplay checks passed");
             GLFWErrorCallback.createPrint(System.err).set();
-            if(smoke)glfwInitHint(GLFW_PLATFORM,GLFW_PLATFORM_NULL);
-            if(!glfwInit())throw new IllegalStateException("Cannot start GLFW");
-            if(smoke)glfwWindowHint(GLFW_CONTEXT_CREATION_API,GLFW_EGL_CONTEXT_API);
-            glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);
-            glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
-            glfwWindowHint(GLFW_OPENGL_PROFILE,GLFW_OPENGL_CORE_PROFILE);
-            glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT,GLFW_TRUE);
+            ErmVille.initGraphics(smoke);
             int width=480,height=270;
             if(!smoke){
                 var mode=Objects.requireNonNull(glfwGetVideoMode(glfwGetPrimaryMonitor()));
@@ -48,11 +43,20 @@ public final class PcCheck {
             var game=new ErmVille(window);
             log("Output "+game.ww+" x "+game.wh+" / requested VSync off / synchronized GPU completion");
             game.screen(Hud.PLAY);game.ui.debug=true;
+            if(stress)log("Stress scene / 120 degree FOV / third person / creatures, drops and lamps");
             for(int pass=0;pass<2;pass++){
                 if(pass==1)game.renderer.cycle();
                 var r=game.renderer;
                 var w=game.world=new World(false);
                 w.wildlife(.01);
+                if(stress){
+                    game.ui.profile.third=true;game.ui.profile.fov=120;
+                    for(int j=0;j<8;j++){
+                        w.entities.add(new World.Entity(5+j%4,59+j,26,72-j%2));
+                        w.set(59+j,26,70,j%2==0?24:37);
+                    }
+                    for(int j=0;j<42;j++)w.drop(1+j%10,1,58+j%12,26.25,73+j/12);
+                }
                 w.message(r.mode()+" graphics     Hardware test     Esc to stop");
                 var samples=new ArrayList<Double>();
                 double start=glfwGetTime(),last=start,interval=0;
@@ -64,6 +68,7 @@ public final class PcCheck {
                     }
                     double t=smoke?i*.3:glfwGetTime()-start;
                     w.yaw=-.68+.98*cos(t*1.15);w.pitch=-.16+.12*sin(t*1.15);
+                    if(stress){w.stride=t*9;w.gait=1;w.hour=8+14*t/20;}
                     game.target=w.aim();
                     game.draw(t);
                     glfwSwapBuffers(window);glFinish();

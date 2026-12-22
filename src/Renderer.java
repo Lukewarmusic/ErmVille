@@ -31,18 +31,23 @@ final class Renderer {
         return id;
     }
     static int program(String frag){
+        return program(VERTEX,frag);
+    }
+    static int program(String vert,String frag){
         int p=glCreateProgram();
-        int a=shader(GL_VERTEX_SHADER,VERTEX),b=shader(GL_FRAGMENT_SHADER,frag);
+        int a=shader(GL_VERTEX_SHADER,vert),b=shader(GL_FRAGMENT_SHADER,frag);
         glAttachShader(p,a);glAttachShader(p,b);glLinkProgram(p);
         if(glGetProgrami(p,GL_LINK_STATUS)==0)throw new IllegalStateException(glGetProgramInfoLog(p));
         glDeleteShader(a);glDeleteShader(b);return p;
     }
-    final int scene,overlay,grid,tiles,hud,frame,fbo;
+    final Models models;
+    final int depth=glGenRenderbuffers();
+    final int scene,finish,overlay,grid,tiles,hud,frame,fbo;
     final HashMap<String,Integer> uniforms=new HashMap<>();
     final ByteBuffer data=BufferUtils.createByteBuffer(World.S*World.H);
     final ArrayList<Integer> lamps=new ArrayList<>();
     int revision,rw,rh,quality=2,preset=0;
-    double scale=.8;
+    double scale=1;
     World previous;
     int u(String key){return uniforms.computeIfAbsent(key,k->glGetUniformLocation(scene,k));}
     static int texture(int type,int filter){
@@ -64,10 +69,14 @@ final class Renderer {
     Renderer()throws Exception{
         glBindVertexArray(glGenVertexArrays());
         try(var in=World.asset("world.frag")){scene=program(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));}
+        try(var in=World.asset("finish.frag")){finish=program(new String(in.readAllBytes()));}
+        models=new Models();
         overlay=program(OVERLAY);
         glUseProgram(scene);
         glUniform1i(u("grid"),0);glUniform1i(u("tiles"),1);
         glActiveTexture(GL_TEXTURE0);
+        glUniform1i(u("materials"),2);
+        glActiveTexture(GL_TEXTURE2);new Materials().upload();glActiveTexture(GL_TEXTURE0);
         grid=texture(GL_TEXTURE_3D,GL_NEAREST);
         glTexImage3D(GL_TEXTURE_3D,0,GL_R8,World.N,World.N,World.H,0,GL_RED,GL_UNSIGNED_BYTE,0L);
         hud=texture(GL_TEXTURE_2D,GL_LINEAR);
@@ -84,6 +93,9 @@ final class Renderer {
             revision=w.revision;previous=w;
             data.clear();data.put(w.blocks).flip();
             glTexSubImage3D(GL_TEXTURE_3D,0,0,0,0,World.N,World.N,World.H,GL_RED,GL_UNSIGNED_BYTE,data);
+            int top=w.blocks.length-1;
+            while(top>0&&w.blocks[top]==0)top--;
+            glUniform1i(u("ceiling"),top/World.S);
             lamps.clear();
             for(int i=0;i<w.blocks.length;i++)if(w.blocks[i]==24||w.blocks[i]==37)lamps.add(i);
         }
@@ -94,55 +106,121 @@ final class Renderer {
             int p=lamps.get(i);
             glUniform4f(u("lights["+i+"]"),p%128+.5f,p/World.S+.5f,p/128%128+.5f,w.blocks[p]==37?1:0);
         }
-        n=min(24,w.entities.size());glUniform1i(u("entityCount"),n);
-        for(int i=0;i<n;i++){
-            var e=w.entities.get(i);
-            glUniform4f(u("entity["+i+"]"),(float)e.x,(float)e.y,(float)e.z,e.kind);
-            glUniform4f(u("motion["+i+"]"),(float)e.heading,(float)max(0,e.flash*3),0,0);
+        int count=0;
+        for(var e:w.entities){
+            if(e.kind==3||e.kind==4)continue;
+            glUniform4f(u("feet["+count+"]"),(float)e.x,(float)e.y,(float)e.z,(float)e.height());
+            if(++count==15)break;
         }
+        glUniform4f(u("feet["+count+"]"),(float)w.x,(float)w.y,(float)w.z,1.8f);
+        glUniform1i(u("footCount"),count+1);
     }
     String mode(){return new String[]{"Auto","Max","Fast"}[preset];}
     void cycle(){
-        preset=(preset+1)%3;quality=preset==2?0:2;scale=preset==1?1:preset==2?.6:.8;
+        preset=(preset+1)%3;quality=preset==2?0:2;scale=preset==2?.65:1;
     }
     void adjust(double seconds){
         if(preset!=0)return;
-        if(seconds>.018){
-            if(scale>.51)scale=max(.50,scale-.1);
+        if(seconds>.0168){
+            if(scale>.51)scale=max(.50,scale-.075);
             else if(quality>0)quality--;
         }else if(seconds<.014){
             if(quality<2)quality++;
             else scale=min(1,scale+.05);
         }
     }
-    void render(World w,int width,int height,double time,World.Hit hit,double progress,BufferedImage ui){
+    void render(World w,int width,int height,double time,World.Hit hit,double progress,BufferedImage ui,Hud menu,double swing){
         glBindFramebuffer(GL_FRAMEBUFFER,fbo);
         int tw=max(1,(int)(width*scale)),th=max(1,(int)(height*scale));
         if(rw!=tw||rh!=th){
             rw=tw;rh=th;glBindTexture(GL_TEXTURE_2D,frame);
             glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,rw,rh,0,GL_RGBA,GL_UNSIGNED_BYTE,0L);
             glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,frame,0);
+            glBindRenderbuffer(GL_RENDERBUFFER,depth);
+            glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,rw,rh);
+            glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,depth);
             if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("Frame buffer");
         }
         glViewport(0,0,rw,rh);glUseProgram(scene);
         updateWorld(w);
-        glUniform3f(u("eye"),(float)w.x,(float)(w.y+1.62),(float)w.z);
-        glUniform3f(u("forwardDir"),(float)w.dx(),(float)w.dy(),(float)w.dz());
-        glUniform3f(u("rightDir"),(float)cos(w.yaw),0,(float)-sin(w.yaw));
-        glUniform3f(u("upDir"),(float)(sin(w.yaw)*sin(w.pitch)),(float)cos(w.pitch),(float)(cos(w.yaw)*sin(w.pitch)));
+        var profile=menu.profile;
+        double aspect=(double)width/height,lens=tan(toRadians(profile.fov*.5))/aspect;
+        double ex=w.x,ey=w.y+1.62,ez=w.z;
+        double rx=cos(w.yaw),rz=-sin(w.yaw),ux=sin(w.yaw)*sin(w.pitch),uy=cos(w.pitch),uz=cos(w.yaw)*sin(w.pitch);
+        double back=0;
+        if(profile.third&&menu.screen!=Hud.TITLE&&menu.screen!=Hud.CREATE){
+            for(double t=.05;t<=4.2;t+=.05){
+                double a=w.x+t*(-w.dx()+.215*rx+.13*ux),b=w.y+1.62+t*(-w.dy()+.13*uy),c=w.z+t*(-w.dz()+.215*rz+.13*uz);
+                if(a<.18||c<.18||a>127.82||c>127.82||b<.18||blocked(w,a,b,c))break;
+                back=t;ex=a;ey=b;ez=c;
+            }
+            if(back<1){back=0;ex=w.x;ey=w.y+1.62;ez=w.z;}
+        }
+        double focus=back+(hit==null?6:hit.d());
+        for(int i=0;i<2;i++){
+            int program=i==0?scene:models.program;
+            glUseProgram(program);
+            glUniform3f(glGetUniformLocation(program,"eye"),(float)ex,(float)ey,(float)ez);
+            glUniform3f(glGetUniformLocation(program,"forwardDir"),(float)w.dx(),(float)w.dy(),(float)w.dz());
+            glUniform3f(glGetUniformLocation(program,"rightDir"),(float)rx,0,(float)rz);
+            glUniform3f(glGetUniformLocation(program,"upDir"),(float)ux,(float)uy,(float)uz);
+            glUniform2f(glGetUniformLocation(program,"shift"),(float)(-.215*back/focus),(float)(-.13*back/focus));
+            glUniform1f(glGetUniformLocation(program,"lens"),(float)lens);
+            glUniform1f(glGetUniformLocation(program,"aspect"),(float)aspect);
+            glUniform1f(glGetUniformLocation(program,"clockHour"),(float)(w.hour%24));
+        }
+        glUniform1i(models.u("lightCount"),min(12,lamps.size()));
+        for(int i=0;i<min(12,lamps.size());i++){
+            int p=lamps.get(i);
+            glUniform4f(models.u("lights["+i+"]"),p%128+.5f,p/World.S+.5f,p/128%128+.5f,w.blocks[p]==37?1:0);
+        }
+        glUseProgram(scene);
         if(hit==null)glUniform3f(u("marked"),-10,-10,-10);
         else glUniform3f(u("marked"),hit.a(),hit.b(),hit.c());
-        glUniform1f(u("aspect"),(float)width/height);
-        glUniform1f(u("clockHour"),(float)(w.hour%24));glUniform1f(u("time"),(float)time);
+        glUniform1f(u("time"),(float)time);
         glUniform1f(u("progress"),(float)progress);glUniform1i(u("quality"),quality);
+        glEnable(GL_DEPTH_TEST);glDepthFunc(GL_ALWAYS);
         glDrawArrays(GL_TRIANGLES,0,3);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,0);
-        glBlitFramebuffer(0,0,rw,rh,0,0,width,height,GL_COLOR_BUFFER_BIT,GL_LINEAR);
+        glDepthFunc(GL_LESS);
+        for(var e:w.entities)models.animal(e,time);
+        if(w.echo!=null){
+            models.at(w.echo.x,w.echo.y,w.echo.z,w.echo.heading);
+            models.person(profile,0,0,true,0);
+        }
+        for(var d:w.drops){
+            models.at(d.x,d.y+.087+.045*sin(time*3+d.x),d.z,time*1.7+d.x);
+            models.item(d.id,0,0,0,.135);
+        }
+        double wave=swing>0?sin(min(1,swing/.19)*PI):sin(progress*PI*4)*.46;
+        if(back>0){
+            models.at(w.x,w.y,w.z,w.yaw+PI);
+            models.person(profile,sin(w.stride)*w.gait,-.28-wave,false,w.item());
+        }
+        models.flush(0);
+        if(menu.screen==Hud.PLAY&&back==0){
+            glClear(GL_DEPTH_BUFFER_BIT);
+            models.hand(profile,w,wave);
+            models.flush(1);
+        }
+        glDisable(GL_DEPTH_TEST);
         glBindFramebuffer(GL_FRAMEBUFFER,0);
         glViewport(0,0,width,height);
+        glUseProgram(finish);glBindTexture(GL_TEXTURE_2D,frame);
+        glUniform1i(glGetUniformLocation(finish,"quality"),quality);
+        glDrawArrays(GL_TRIANGLES,0,3);
         glUseProgram(overlay);glBindTexture(GL_TEXTURE_2D,hud);
         if(ui!=null)upload(ui);
         glEnable(GL_BLEND);glDrawArrays(GL_TRIANGLES,0,3);glDisable(GL_BLEND);
+        if(menu.screen==Hud.CREATE){
+            glEnable(GL_DEPTH_TEST);glClear(GL_DEPTH_BUFFER_BIT);
+            models.at(0,0,0,.36*sin(time*.75));models.person(profile,0,0,false,0);
+            models.flush(2);glDisable(GL_DEPTH_TEST);
+        }
+    }
+    boolean blocked(World w,double x,double y,double z){
+        for(int i=(int)(x-.16);i<=x+.16;i++)for(int j=(int)(y-.16);j<=y+.16;j++)
+            for(int k=(int)(z-.16);k<=z+.16;k++)if(World.solid(w.get(i,j,k)))return true;
+        return false;
     }
     static void snapshot(int w,int h,Path path)throws Exception{
         var buf=BufferUtils.createByteBuffer(w*h*4);

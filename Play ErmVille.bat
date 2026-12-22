@@ -3,6 +3,7 @@ setlocal
 cd /d "%~dp0"
 set "JAVACMD=java"
 if exist "%JAVA_HOME%\bin\java.exe" set "JAVACMD=%JAVA_HOME%\bin\java.exe"
+if exist "lib\jdk\bin\java.exe" set "JAVACMD=%CD%\lib\jdk\bin\java.exe"
 "%JAVACMD%" -version >nul 2>&1
 if errorlevel 1 goto problem
 if exist ErmVille.jar (
