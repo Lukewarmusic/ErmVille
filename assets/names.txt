@@ -1,0 +1,64 @@
+Air
+Grass
+Soil
+Stone
+Sand
+Oak log
+Oak leaves
+Birch log
+Birch leaves
+Pine log
+Pine needles
+Water
+Coal ore
+Iron ore
+Sunstone
+Planks
+Workbench
+Bedrock
+Wild grass
+Daisy
+Poppy
+Bluebell
+Rushes
+Toadstool
+Torch
+Lily pad
+Snow
+Amber leaves
+Wood pickaxe
+Wood axe
+Wood shovel
+Stone pickaxe
+Stone axe
+Stone shovel
+Iron pickaxe
+Iron axe
+Iron shovel
+Sunstone lamp
+Trail
+Pebbles
+Fern
+
+
+
+
+
+Stick
+Silk
+Flint
+Branch bow
+Arrow
+Stone blade
+Bone
+Bone meal
+Feather
+Kiln
+Iron bar
+Red brick
+Glass
+Limestone
+Blue tile
+Cedar boards
+Slate
+Mosaic
