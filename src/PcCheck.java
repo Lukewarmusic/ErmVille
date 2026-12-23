@@ -19,7 +19,7 @@ public final class PcCheck {
         boolean smoke = Arrays.asList(args).contains("--smoke");
         Files.createDirectories(Path.of("build"));
         Path out = Path.of("build",smoke?"smoke.txt":travel?"exploration.txt":stress?"stress.txt":"pc-check.txt");
-        log(smoke?"Graphics validation only":"ErmVille desktop benchmark");
+        log(smoke?"Graphics validation only":ErmVille.TITLE+" desktop benchmark");
         log(System.getProperty("os.name")+" "+System.getProperty("os.arch")+" / Java "+Runtime.version());
         long window=0;
         try {
@@ -35,7 +35,7 @@ public final class PcCheck {
                 width=16*unit;height=9*unit;
                 glfwWindowHint(GLFW_DECORATED,GLFW_FALSE);
             }
-            window=glfwCreateWindow(width,height,"ErmVille hardware test - Esc to stop",0,0);
+            window=glfwCreateWindow(width,height,ErmVille.TITLE+" hardware test - Esc to stop",0,0);
             if(window==0)throw new IllegalStateException("Requires OpenGL 3.3");
             if(!smoke)glfwSetWindowPos(window,0,0);
             glfwMakeContextCurrent(window);glfwSwapInterval(0);GL.createCapabilities();

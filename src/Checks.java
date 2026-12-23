@@ -47,7 +47,7 @@ final class Checks {
         check(w.entities.stream().anyMatch(m->m.kind==8),"spider");
     }
     public static void main(String[] args)throws Exception{
-        physics(); CombatChecks.run(); TerrainChecks.run(); TravelChecks.run();
+        physics(); CombatChecks.run(); TerrainChecks.run(); TravelChecks.run();VaultChecks.run();
         World w=new World(false);
         check(!w.collision(w.x,w.y,w.z),"spawn");
         check(!w.fly&&w.hp==16,"survival");

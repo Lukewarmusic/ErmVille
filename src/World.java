@@ -9,17 +9,19 @@ final class World {
     // Item numbers 41..44 use their own models. Terrain atlas entries here are faces, never blocks.
     static final int ROCK=41,SLING=42,BAT=43,HAMMER=44;
     static final int CART=68,RAFT=69;
+    final Vault vault=new Vault();
+    boolean oldSites;
     final Ride ride=new Ride();
     static final int ZOMBIE=10,GHOST=11,SHOT=12;
     final Armor armor=new Armor();
     final Random rolls=new Random();
-    boolean jumped,airJump,training,legacy,preRide;
+    boolean jumped,airJump,training,legacy;
     double wardTimer,hitTime;
     Entity lastHit;
     int mitigation,spawnIndex;
     static final int[] CATALOG={1,2,3,4,15,61,57,58,59,60,62,63,5,7,9,6,8,10,27,11,26,38,17,12,13,14,16,55,37,24,18,19,20,21,22,23,25,39,40};
     static final int[] PALETTE=java.util.stream.IntStream.concat(Arrays.stream(CATALOG),
-        java.util.stream.IntStream.of(CART,RAFT)).toArray();
+        java.util.stream.IntStream.of(CART,RAFT,Vault.SABER,Vault.ARBALEST,Vault.PICK,Vault.TONIC)).toArray();
     static final int[][] RECIPES={
         // Product, count, station, then ingredient/count pairs. -1 accepts any trunk.
         {15,4,0,-1,1},{16,1,0,15,4},{46,4,0,15,2},{24,4,0,12,1,46,1},
@@ -30,14 +32,21 @@ final class World {
         {49,1,16,46,3,47,3},{50,4,0,46,1,48,1,54,1},{53,3,0,52,1},{37,2,16,14,1,15,1},
         {ROCK,8,0,3,1},{SLING,1,16,46,3,47,1},{BAT,1,16,15,3,46,1},{HAMMER,1,16,3,5,46,2},
         {Armor.HELM,1,16,56,3},{Armor.CHEST,1,16,56,5},{Armor.LEGS,1,16,56,4},{Armor.BOOTS,1,16,56,2},
-        {CART,1,16,15,6,46,4},{RAFT,1,16,-1,3,15,2,46,2}
+        {CART,1,16,15,6,46,4},{RAFT,1,16,-1,3,15,2,46,2},
+        {Vault.PICK,1,16,Vault.STAR,3,46,2},{Vault.TONIC,2,0,Vault.CRYSTAL,1,23,1}
     };
     final byte[] blocks;
     final Frontier frontier;
     long worldX(){return frontier.ox+(long)floor(x);}
     long worldZ(){return frontier.oz+(long)floor(z);}
-    final int[] inv=new int[70],bar=new int[7];
+    final int[] inv=new int[76],bar=new int[7];
     int slot,hp=16,revision=1;
+    // Bounds accumulated between draws. Frontier shifts invalidate the entire buffer.
+    int minX=N,minZ=N,minY=H,maxX=-1,maxY=-1,maxZ=-1,drawn;
+    int lightRevision;
+    void drawn(){
+        minX=minZ=N;minY=H;maxX=maxZ=maxY=-1;drawn=revision;
+    }
     final boolean creative;
     boolean fly,grounded,peaceful;
     double x,y,z,yaw,pitch,vy,hour=8,damage,regen,attack,spawnTime;
@@ -51,6 +60,7 @@ final class World {
         this.creative=fly=creative;
         try(var in=new GZIPInputStream(asset("grassland.gz"))){blocks=in.readAllBytes();}
         if(blocks.length!=S*H)throw new IOException("Invalid terrain");
+        Sites.hut(blocks);
         frontier=new Frontier(blocks.clone(),seed);
         if(creative){
             for(int b:PALETTE)inv[b]=1;
@@ -63,10 +73,10 @@ final class World {
     static boolean in(int a,int b,int c){return a>=0&&a<N&&c>=0&&c<N&&b>=0&&b<H;}
     // 11 is a source. 64..70 encode progressively shallower flowing cells.
     int raw(int a,int b,int c){return in(a,b,c)?blocks[idx(a,b,c)]:0;}
-    int get(int a,int b,int c){int v=raw(a,b,c);return v>=64?11:v;}
+    int get(int a,int b,int c){int v=raw(a,b,c);return v>=64&&v<=70?11:v;}
     boolean wet(double a,double b,double c){
         int v=raw((int)floor(a),(int)floor(b),(int)floor(c));
-        return v==11||v>=64&&b-floor(b)<(71-v)/8.;
+        return v==11||v>=64&&v<=70&&b-floor(b)<(71-v)/8.;
     }
     final LinkedHashSet<Integer> flow=new LinkedHashSet<>();
     double flowTimer;
@@ -77,6 +87,10 @@ final class World {
         if(!in(a,b,c)||b==0||raw(a,b,c)==t)return;
         // Changing a ramp's neighbours can restore the block under the player.
         boolean nearby=abs(a-x)<3&&abs(c-z)<3&&abs(b-y)<2&&!collision(x,y,z);
+        int old=raw(a,b,c);
+        if(old==24||old==37||t==24||t==37)lightRevision++;
+        minX=min(minX,a);minY=min(minY,b);minZ=min(minZ,c);
+        maxX=max(maxX,a);maxY=max(maxY,b);maxZ=max(maxZ,c);
         blocks[idx(a,b,c)]=(byte)t;revision++;
         if(nearby&&collision(x,y,z)&&!collision(x,floor(y)+1,z)){
             y=floor(y)+1;vy=0;
@@ -91,7 +105,7 @@ final class World {
         for(int i=0;i<budget;i++){
             var it=flow.iterator();int p=it.next();it.remove();
             int a=p%N,b=p/S,c=p/N%N,v=blocks[p];
-            if(v!=0&&v<64)continue;
+            if(v!=0&&(v<64||v>70))continue;
             if(a==0||a==N-1||c==0||c==N-1){
                 frontier.pending.add(new Frontier.Water(frontier.ox+a,b,frontier.oz+c));continue;
             }
@@ -100,7 +114,7 @@ final class World {
             else for(var off:SIDES){
                 int u=a+off[0],r=c+off[1],source=raw(u,b,r);
                 if(source==11)level=64;
-                else if(source>=64&&solid(get(u,b-1,r)))level=min(level,source+1);
+                else if(source>=64&&source<=70&&solid(get(u,b-1,r)))level=min(level,source+1);
             }
             set(a,b,c,level==71?0:level);
         }
@@ -157,7 +171,7 @@ final class World {
     static boolean solid(int b){return b>0&&b!=11&&!plant(b);}
     static boolean logBlock(int b){return b==5||b==7||b==9;}
     static boolean leaf(int b){return b==6||b==8||b==10||b==27;}
-    static boolean tool(int b){return b>=28&&b<=36||b==49||b==51||b>=SLING&&b<=HAMMER||b==CART||b==RAFT;}
+    static boolean tool(int b){return b>=28&&b<=36||b==49||b==51||b>=SLING&&b<=HAMMER||b==CART||b==RAFT||b>=Vault.SABER&&b<=Vault.PICK;}
     static boolean placeable(int b){return b>0&&!tool(b)&&(b<=40||b>=57&&b<64||b==55);}
     int item(){return bar[slot];}
     int count(int b){return b<0?inv[5]+inv[7]+inv[9]:inv[b];}
@@ -198,7 +212,7 @@ final class World {
         return true;
     }
     void home(){
-        ride.pack();
+        vault.reset(this);ride.pack();
         if(frontier.ox!=0||frontier.oz!=0){
             populated=false;entities.clear();echo=lastHit=null;
             frontier.shift(this,0,0);
@@ -225,6 +239,8 @@ final class World {
         return Double.isFinite(surface)?surface:b;
     }
     double stepHeight(double a,double b,double c){
+        for(int i=(int)(a-.29);i<=a+.29;i++)for(int k=(int)(c-.29);k<=c+.29;k++)
+            if(get(i,(int)(b+.001),k)==Sites.STEP)return floor(b+.001)+1;
         double floor=Slopes.floorAt(this,a,b,c,.29,.16);
         return floor>=b-.16?floor:b;
     }
@@ -248,8 +264,8 @@ final class World {
         if(swimming||fly)airJump=false;
         double dx=(cos(yaw)*right-sin(yaw)*fwd)*speed,dz=(-cos(yaw)*fwd-sin(yaw)*right)*speed;
         double ox=x,oz=z;
-        moveAxis(x+dx,z);
-        moveAxis(x,z+dz);
+        if(dx!=0)moveAxis(x+dx,z);
+        if(dz!=0)moveAxis(x,z+dz);
         double distance=hypot(x-ox,z-oz);
         stride+=distance*2.56;
         gait+=(min(1,distance/max(.0001,dt*3))-gait)*min(1,dt*12);
@@ -291,10 +307,16 @@ final class World {
     }
     String requirement(int b){
         if(creative)return "";
+        if(b==Sites.STEEL||b==Sites.EMBER){
+            if(vault.sealed(this))return "Defeat the Cinder King";
+            return item()==34||item()==Vault.PICK?"":"Use an iron pickaxe";
+        }
+        if(b==Sites.BOX||b==Sites.RELIC)return "Right click to open";
+        if(b==Sites.LOCK||b==Sites.SEAL||b==Sites.GATE||b==Sites.WALL)return "Vault masonry";
         if(b==17)return "Bedrock";
         if(b==11)return "Select a lily pad";
         if(b==3||b==12||b==13||b==14||b==37||b==55){
-            if(item()!=28&&item()!=31&&item()!=34)return "Equip a pickaxe";
+            if(item()!=28&&item()!=31&&item()!=34&&item()!=Vault.PICK)return "Equip a pickaxe";
             if(b==13&&item()<31)return "Use a stone pickaxe";
             if(b==14&&item()<34)return "Use an iron pickaxe";
         }
@@ -302,6 +324,7 @@ final class World {
     }
     double duration(int b){
         if(creative)return .115;
+        if(item()==Vault.PICK&&(b==3||b==12||b==13||b==14||b==55||b==85||b==86))return .135;
         int type=item()>=28&&item()<=36?(item()-28)%3:-1,tier=1+(item()-28)/3;
         if(plant(b)||leaf(b))return .16;
         if(logBlock(b)||b==15||b==16)return type==1?.36/tier:1.02;
@@ -310,7 +333,13 @@ final class World {
     }
     boolean mine(Hit h){
         if(h==null||h.b<=0||get(h.a,h.b,h.c)!=h.id||!requirement(h.id).isEmpty())return false;
-        set(h.a,h.b,h.c,0);drop(h.id==39?48:h.id,1,h.a+.5,h.b+.42,h.c+.5);
+        set(h.a,h.b,h.c,0);
+        int loot=switch(h.id){
+            case Sites.STEEL->Vault.STAR;case Sites.EMBER->Vault.CRYSTAL;
+            case Sites.EMPTY,Sites.SHELF,Sites.CARTON->15;case Sites.STEP->3;
+            case 39->48;default->h.id>=80?59:h.id;
+        };
+        drop(loot,1,h.a+.5,h.b+.42,h.c+.5);
         int above=get(h.a,h.b+1,h.c);
         if(plant(above)){drop(above==39?48:above,1,h.a+.5,h.b+1.42,h.c+.5);set(h.a,h.b+1,h.c,0);}
         return true;
@@ -318,6 +347,9 @@ final class World {
     boolean place(Hit h){
         if(h==null)return false;
         int id=item();
+        if(!creative&&vault.site!=null&&y<15&&get(vault.x(this),7,vault.z(this))==Sites.SEAL){
+            message("Clear the vault before building here");return false;
+        }
         if(id==53&&h.id==1){
             for(int i=-2;i<=2;i++)for(int k=-2;k<=2;k++)if(get(i+h.a,h.b,h.c+k)==1&&get(i+h.a,h.b+1,h.c+k)==0&&(i*k==0||random()<.3))set(i+h.a,h.b+1,h.c+k,19+(int)(random()*3));
             add(53,-1);return true;
@@ -333,26 +365,28 @@ final class World {
     }
     static double dist(double x,double y,double z){return sqrt(x*x+y*y+z*z);}
     static class Entity {
-        int kind,hp; double x,y,z,vx,vy,vz,timer,flash,heading;
-        Entity(int k,double x,double y,double z){kind=k;hp=k==ZOMBIE?15:k==GHOST?9:k==1?6:8;this.x=x;this.y=y;this.z=z;timer=1.2;}
+        boolean bound;int kind,hp; double x,y,z,vx,vy,vz,timer,flash,heading;
+        Entity(int k,double x,double y,double z){kind=k;hp=k==Vault.BOSS?Vault.LIFE:k==ZOMBIE?15:k==GHOST?9:k==1?6:8;this.x=x;this.y=y;this.z=z;timer=1.2;}
         double walk,stun,wind;int power;
-        double height(){return switch(kind){case 2,9,ZOMBIE->1.85;case GHOST->1.27;case 5->1.43;case 7->.25;case 8->.65;default->.82;};}
-        boolean enemy(){return kind==ZOMBIE||kind==GHOST;}
+        double height(){return switch(kind){case Vault.BOSS->2.95;case 2,9,ZOMBIE->1.85;case GHOST->1.27;case 5->1.43;case 7->.25;case 8->.65;default->.82;};}
+        boolean enemy(){return kind==ZOMBIE||kind==GHOST||kind==Vault.BOSS;}
         boolean targetable(){return hp>0&&(enemy()||kind>=5&&kind<=8);}
     }
     final List<Entity> entities=new ArrayList<>();
     boolean night(){return hour%24>=18.6||hour%24<5.7;}
     void strike(Entity m,int points){
-        if(m.hp<=0)return;
+        if(m.hp<=0||m.kind==Vault.BOSS&&!vault.inChamber(this))return;
         m.flash=.2;m.hp-=points;
         if(m.enemy()){lastHit=m;hitTime=1.9;}
         if(m.hp>0)return;
+        if(m.kind==Vault.BOSS){vault.defeat(this);return;}
         if(m.kind==8||m.kind==GHOST)drop(47,2,m.x,m.y+.35,m.z);
         else if(m.kind==ZOMBIE){
             drop(52,1,m.x,m.y+.5,m.z);drop(54,2,m.x+.19,m.y+.48,m.z);drop(50,3,m.x-.22,m.y+.5,m.z);
         }else drop(m.kind==7?53:52,1,m.x,m.y+.25,m.z);
     }
     void knock(Entity m,double force,double stun){
+        if(m.kind==Vault.BOSS)return;
         double range=max(.01,hypot(m.x-x,m.z-z));
         m.vx=force*(m.x-x)/range;m.vz=force*(m.z-z)/range;
         m.wind=0;m.stun=stun;
@@ -361,19 +395,19 @@ final class World {
         if(creative)return false;
         if(attack>0)return true;
         int id=item();
-        if(id==49||id==SLING){
+        if(id==49||id==SLING||id==Vault.ARBALEST){
             boolean sling=id==SLING;
             int ammo=sling?ROCK:50;
             if(inv[ammo]==0){message(sling?"Craft rocks from stone":"No arrows");return true;}
             Entity shot=new Entity(sling?SHOT:4,x,y+1.62,z);
-            double speed=sling?21:24;
+            double speed=id==Vault.ARBALEST?34:sling?21:24;
             shot.vx=dx()*speed;shot.vy=dy()*speed;shot.vz=dz()*speed;shot.heading=yaw+PI;
-            shot.power=(sling?4:5)+(armor.has(Armor.Perk.HUNTER)?2:0);
+            shot.power=(id==Vault.ARBALEST?13:sling?4:5)+(armor.has(Armor.Perk.HUNTER)?2:0);
             shot.timer=3;entities.add(shot);add(ammo,-1);
-            attack=(sling?.32:.45)*(armor.has(Armor.Perk.HASTE)?.7:1);
+            attack=(id==Vault.ARBALEST?.61:sling?.32:.45)*(armor.has(Armor.Perk.HASTE)?.7:1);
             return true;
         }
-        double reach=id==HAMMER?3.1:id==BAT?4.1:3.8;
+        double reach=id==HAMMER?3.1:id==BAT||id==Vault.SABER?4.1:3.8;
         double near=hit==null?reach:min(hit.d+.2,reach);
         Entity best=null;
         for(Entity m:entities)if(m.targetable()){
@@ -382,7 +416,7 @@ final class World {
                 &&clear(x,y+1.62,z,a,b,c)){near=d;best=m;}
         }
         if(best==null){
-            if(id!=BAT&&id!=HAMMER)return false;
+            if(id!=BAT&&id!=HAMMER&&id!=Vault.SABER)return false;
             attack=id==HAMMER?.92:.46;return true;
         }
         int bonus=armor.has(Armor.Perk.POWER)?2:0;
@@ -393,6 +427,9 @@ final class World {
                 strike(m,4+bonus);knock(m,3,.42);
             }
             attack=.92;
+        }else if(id==Vault.SABER){
+            strike(best,10+bonus);attack=.37;
+            if(best.hp<=0)hp=min(16,hp+2);
         }else if(id==BAT){
             strike(best,5+bonus);knock(best,15,.26);attack=.46;
         }else{
@@ -416,7 +453,7 @@ final class World {
         m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt;m.vy-=dt*(m.kind==SHOT?9:3.5);
         if(m.timer<=0||Slopes.inside(this,m.x,m.y,m.z)){m.hp=0;return;}
         for(Entity t:entities)if(t.targetable()&&hypot(t.x-m.x,t.z-m.z)<.53&&m.y>t.y-.09&&m.y<t.y+t.height()+.09){
-            strike(t,m.power);m.hp=0;break;
+            strike(t,m.power);if(m.power>=13&&t.kind!=Vault.BOSS)knock(t,1,.44);m.hp=0;break;
         }
     }
     void spawnEnemy(){
@@ -548,8 +585,9 @@ final class World {
         attack-=dt;notice-=dt;damage-=dt;regen-=dt;wardTimer-=dt;hitTime-=dt;
         if(hp<16&&regen<=0){hp++;regen=armor.has(Armor.Perk.MEND)?1.5:3;}
         if(!populated)populate();
+        vault.tick(this);
         boolean hostile=!creative&&!peaceful&&(night()||y<21);
-        if(hostile&&(spawnTime-=dt)<=0){
+        if(hostile&&vault.site==null&&(spawnTime-=dt)<=0){
             if(entities.stream().filter(Entity::enemy).count()<5)spawnEnemy();
             spawnTime=5.4;
         }
@@ -560,6 +598,7 @@ final class World {
             m.timer-=dt;m.flash-=dt;
             double a=x-m.x,c=z-m.z,d=max(.01,hypot(a,c));
             if(m.kind==SHOT||m.kind==4){projectile(m,dt);continue;}
+            if(m.kind==Vault.BOSS){vault.attack(this,dt);continue;}
             if(m.enemy()){
                 if(!hostile||d>32){if(lastHit==m)lastHit=null;m.hp=0;continue;}
                 pursue(m,dt,a,c,d);continue;
@@ -597,23 +636,40 @@ final class World {
             out.writeInt(mitigation);out.writeDouble(max(0,wardTimer));
             frontier.write(out);
             // Keep the original inventory layout. Portable vehicles are always packed on load.
-            if(!creative&&(inv[CART]>0||inv[RAFT]>0))out.writeByte(inv[CART]+2*inv[RAFT]);
+            out.writeByte(64|(creative?0:inv[CART]+2*inv[RAFT]));
+            for(int id=Vault.STAR;id<inv.length;id++)out.writeInt(inv[id]);
+            out.writeInt(frontier.terrain.protectedRegions.size());
+            for(var region:frontier.terrain.protectedRegions){out.writeLong(region.x());out.writeLong(region.z());}
         }
-        if(preRide&&(creative?Arrays.stream(bar).anyMatch(i->i==CART||i==RAFT):inv[CART]+inv[RAFT]>0)&&Files.exists(path)){
-            Path backup=path.resolveSibling(path.getFileName()+".pre-vehicles");
+        if(oldSites&&Files.exists(path)){
+            Path backup=path.resolveSibling(path.getFileName()+(legacy?".pre-armor":".pre-vaults"));
             if(!Files.exists(backup))Files.copy(path,backup);
-            preRide=false;
-        }
-        if(legacy&&Files.exists(path)){
-            Path backup=path.resolveSibling(path.getFileName()+".pre-armor");
-            if(!Files.exists(backup))Files.copy(path,backup);
-            legacy=false;
+            oldSites=legacy=false;
         }
         try{Files.move(tmp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
         catch(AtomicMoveNotSupportedException e){Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING);}
     }
+    void preserveBuilds()throws IOException{
+        // Old saves have no structure version. Keep old terrain in regions with edits,
+        // including the region containing a returning player outside the home island.
+        var keep=new HashSet<Terrain.Chunk>();
+        for(var key:frontier.edits.keySet())keep.add(new Terrain.Chunk(key.x()&-64L,key.z()&-64L));
+        var here=new Terrain.Chunk(worldX()&-64L,worldZ()&-64L);
+        if(!here.original())keep.add(here);
+        frontier.terrain=new Terrain(frontier.terrain.seed,keep);
+        if(worldX()>=53&&worldX()<=59&&worldZ()>=74&&worldZ()<=84&&y<35)return;
+        try(var in=new GZIPInputStream(asset("grassland.gz"))){
+            byte[] pristine=in.readAllBytes();
+            for(int i=53;i<=59;i++)for(int j=22;j<=34;j++)for(int k=74;k<=84;k++){
+                int p=idx(i,j,k);
+                if(pristine[p]!=frontier.island[p])return;
+            }
+        }
+        Sites.hut(frontier.island);
+    }
     static World load(Path path,boolean creative)throws IOException{
         World w=new World(creative);if(!Files.exists(path))return w;
+        w.oldSites=true;
         try(var in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(path))))){
             if(in.readInt()!=0x45564c31||in.readBoolean()!=creative)throw new IOException("Invalid save "+path);
             w.fly=in.readBoolean();w.peaceful=in.readBoolean();
@@ -630,7 +686,7 @@ final class World {
                 for(int i=0;i<n;i++){
                     Drop d=new Drop(in.readUnsignedByte(),in.readInt(),in.readDouble(),in.readDouble(),in.readDouble());
                     d.age=in.readDouble();d.vy=0;
-                    if(d.id<1||d.id>=64||d.amount<=0)throw new IOException("Invalid drop");
+                    if(d.id<1||d.id>=64&&d.id!=Vault.STAR&&d.id!=Vault.CRYSTAL||d.amount<=0)throw new IOException("Invalid drop");
                     w.drops.add(d);
                 }
                 int next=in.readInt();
@@ -647,15 +703,26 @@ final class World {
                         throw new IOException("Invalid armor data");
                     w.frontier.read(in);
                     int vehicles=in.read();
-                    if(vehicles!=-1){
-                        if(creative||vehicles<1||vehicles>3||in.read()!=-1)throw new IOException("Invalid vehicle data");
-                        w.inv[CART]=vehicles&1;w.inv[RAFT]=vehicles>>1;
-                    }
-                    w.preRide=vehicles==-1&&!Files.exists(path.resolveSibling(path.getFileName()+".pre-vehicles"));
+                    if(vehicles>=64&&vehicles<=67){
+                        w.oldSites=false;
+                        for(int id=Vault.STAR;id<w.inv.length;id++){
+                            w.inv[id]=in.readInt();
+                            if(w.inv[id]<0)throw new IOException("Invalid vault inventory");
+                        }
+                        int count=in.readInt();
+                        if(count<0||count>1000000)throw new IOException("Invalid region count");
+                        var keep=new HashSet<Terrain.Chunk>();
+                        for(int i=0;i<count;i++)keep.add(new Terrain.Chunk(in.readLong(),in.readLong()));
+                        w.frontier.terrain=new Terrain(w.frontier.terrain.seed,keep);
+                        vehicles&=3;
+                    }else if(vehicles!=-1&&(creative||vehicles<1||vehicles>3))throw new IOException("Invalid vehicle data");
+                    if(in.read()!=-1)throw new IOException("Unexpected world data");
+                    if(!creative&&vehicles!=-1){w.inv[CART]=vehicles&1;w.inv[RAFT]=vehicles>>1;}
                     w.legacy=false;
                 }
             }
         }
+        if(w.oldSites)w.preserveBuilds();
         w.frontier.fill(w);
         return w;
     }

@@ -73,7 +73,7 @@ final class TerrainChecks {
         // Independent generation order, distant chunks, caves, ores and plants.
         Terrain a=new Terrain(seed),b=new Terrain(seed+1);var chunk=new Terrain.Chunk(-1056,1408);
         check(!Arrays.equals(a.generate(chunk),b.generate(chunk)),"different seeds");
-        int[] histogram=new int[64];int voids=0;
+        int[] histogram=new int[128];int voids=0;
         for(int i=0;i<64;i++){
             byte[] data=a.generate(new Terrain.Chunk(160+i*16,-512));
             for(int j=0;j<data.length;j++){

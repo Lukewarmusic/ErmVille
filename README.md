@@ -1,6 +1,36 @@
-# ErmVille
+# ErmVille 3D: Lukewarm Mine and Build Simulator
 
 A desktop voxel sandbox with first-person and third-person cameras. Start in the grasslands, build a shelter and follow the trail into the mine. Creative and Survival each have their own local world.
+
+## Cinder Vaults
+
+Press **F7** to cycle through a nearby vault entrance, Walmart, Food Lion, Target, a ranger lodge, the Amcor hut and off. Follow the turn and distance readout. Use **F3** for coordinates. The hut sits just west of spawn at X 56, Z 78. Take a raft across the water to reach the other sites.
+
+![Amcor Specialty Cartons near the island trail](docs/hut.jpg)
+
+Look for **Walmart**, **Food Lion** and **Target** storefronts and smaller ranger lodges. In Survival, right-click the crates with gold latches to transfer their contents to your bag. They can hold supplies, ammunition, silk, iron bars or healing tonics. Each opens once. The taped shipping cartons inside the hut are decorative.
+
+![The three storefronts and a ranger lodge](docs/shops.jpg)
+
+### Taking on the Cinder King
+
+Ordinary caves still form. In roughly half the 64 × 64 regions sampled outside the home island, a brick arch with blue lights marks a staircase into a vault. Take armor, a hammer or a ranged weapon, and an iron pickaxe. Use Survival with Peaceful off.
+
+1. Clear the two zombies and ghost to open the gate. The side crates each contain an Ember tonic. Equip a tonic and right-click to restore 6 health.
+2. Enter the arena to wake the Cinder King. Move outside the red ring before the attack lands. At close range the ring surrounds the King. At range it marks your current position.
+3. At half health, two ghosts join the fight and the warning time drops from 1.08 seconds to 0.78 seconds. A retreat gives the King time to recover. If you die or reload, the fight resets and an opened gate stays open.
+4. Claim the purple chest at the back. Mine the blue Starsteel and orange Ember crystal veins with an iron or Starsteel pickaxe. Cleared vaults and emptied chests persist.
+
+![Cinder King warning before a ground strike](docs/king.jpg)
+
+| Reward | How to get it | Effect |
+| --- | --- | --- |
+| Sunflare saber | Relic chest | 10 melee damage and 2 health on a kill |
+| Frost arbalest | Relic chest | 13 damage per arrow and a short stun against ordinary enemies |
+| Starsteel pickaxe | 3 Starsteel and 2 sticks at a workbench | Breaks stone and ores in 0.135 seconds |
+| Two Ember tonics | 1 Ember crystal and 1 toadstool by hand | Each restores 6 of 16 health |
+
+Each boss chest awards one rare weapon, 24 arrows, two Starsteel and two Ember crystals. The first two clears give different weapons. Creative includes the new gear in its palette and has no boss fights.
 
 ## Hills and wheels
 
@@ -15,7 +45,7 @@ Walk or drive straight up the sloped faces on exposed grass and sand. Look for t
 | Wooden cart | 6 planks and 4 sticks | Stand on dry ground with room on either side |
 | Log raft | 3 logs of any kind, 2 planks and 2 sticks | Swim to the surface in open water |
 
-Both are reusable. In Creative, pick either from the last row of **E**. Select the vehicle and press **R** to ride. Use **W** to accelerate, **S** to reverse, **A/D** or mouse to steer, and **Space** to brake. Press **R** again to pack it and return to your chosen camera. Pack before mining, fighting, building or flying. You can still take damage while riding. Vehicles return to your bag when you reload.
+Both are reusable. In Creative, open **E** and pick either vehicle. Select the vehicle and press **R** to ride. Use **W** to accelerate, **S** to reverse, **A/D** or mouse to steer, and **Space** to brake. Press **R** again to pack it and return to your chosen camera. Pack before mining, fighting, building or flying. You can still take damage while riding. Vehicles return to your bag when you reload.
 
 ![A slatted log raft in the grassland pond](docs/raft.jpg)
 
@@ -92,6 +122,7 @@ Choose a world to open the character editor on first play. Select skin, hair, ey
 | Space, Ctrl | Jump or swim up, dive down |
 | Left mouse, right mouse | Hold to mine or attack, place or use a station |
 | E, 1–7, wheel | Open the bag, select a slot, cycle items or recipes |
+| F7 | Cycle survey destinations or switch the locator off |
 | F5 | Switch between the 3D hand and over-the-shoulder view |
 | Escape | Pause, change render distance, adjust the 60°–120° field of view or edit the character |
 | R | Ride or pack the selected vehicle |
@@ -106,7 +137,7 @@ Follow the trail into the hillside. Look for cows, pigs and worms on the grassla
 
 Creative gives unlimited blocks. Use Space and Shift to climb and descend in flight. Hold Ctrl for fast flight. Middle-click a block to copy it. Water flows down into openings and spreads over solid surfaces. Hold Space while moving towards a bank to climb out.
 
-Each mode saves separately under `~/.ermville`. Existing desktop worlds load automatically. On first save after migration, the game keeps the old file with a `.pre-armor` suffix if a backup does not already exist. When saving a vehicle to an existing Frontier world for the first time, the game keeps a separate `.pre-vehicles` backup. Older game versions cannot read upgraded saves. Keep an independent copy of important worlds before upgrading.
+Each mode saves separately under `~/.ermville`. The new title keeps the same save folder. On migration, existing edits outside the island protect their 64 × 64 regions from new buildings and dungeons. The hut is skipped if its plot was edited or you are standing in it when the old save loads. The first upgraded save keeps a `.pre-vaults` backup, or `.pre-armor` for very old versions, when that backup does not already exist. Back up important worlds independently before upgrading. Older builds cannot load the new format.
 
 <details>
 <summary>Local real estate</summary>

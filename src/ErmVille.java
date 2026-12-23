@@ -8,6 +8,7 @@ import static org.lwjgl.opengl.GL33C.*;
 import static java.lang.Math.*;
 
 public final class ErmVille {
+    static final String TITLE="ErmVille 3D: Lukewarm Mine and Build Simulator";
     final long window;
     final Renderer renderer;
     final Hud ui;
@@ -67,7 +68,7 @@ public final class ErmVille {
                 if(button==GLFW_MOUSE_BUTTON_LEFT)mining=state==GLFW_PRESS;
                 if(button==GLFW_MOUSE_BUTTON_MIDDLE&&state==GLFW_PRESS&&world.creative){
                     var h=world.aim();
-                    if(h!=null&&world.inv[h.id()]>0){world.equip(h.id());select(world.slot);}
+                    if(h!=null&&h.id()<world.inv.length&&world.inv[h.id()]>0){world.equip(h.id());select(world.slot);}
                 }
                 if(button==GLFW_MOUSE_BUTTON_RIGHT){using=state==GLFW_PRESS;placeDelay=0;}
             }else if(button==GLFW_MOUSE_BUTTON_LEFT){
@@ -126,6 +127,7 @@ public final class ErmVille {
         if(ui.screen==Hud.PAUSE)return;
         if(k==GLFW_KEY_E){screen(ui.screen==Hud.BAG?Hud.PLAY:Hud.BAG);return;}
         if(k>=GLFW_KEY_1&&k<=GLFW_KEY_7)select(k-GLFW_KEY_1);
+        if(k==GLFW_KEY_F7&&ui.screen==Hud.PLAY)world.vault.locate(world);
         if(k==GLFW_KEY_R&&ui.screen==Hud.PLAY){
             world.ride.toggle(world);using=mining=false;target=null;progress=0;
         }
@@ -225,7 +227,15 @@ public final class ErmVille {
         World.Hit h=w.aim();
         if(target==null||h==null||h.a()!=target.a()||h.b()!=target.b()||h.c()!=target.c())progress=0;
         target=h;
+        if(using&&placeDelay<=0&&w.item()==Vault.TONIC){
+            if(w.hp<16){
+                w.hp=min(16,w.hp+6);w.add(Vault.TONIC,-1);w.message("Ember tonic   •   Health restored");
+                audio.play(Sound.Cue.CRAFT);
+            }else w.message("Health full");
+            using=false;return;
+        }
         if(using&&placeDelay<=0&&h!=null){
+            if(Vault.open(w,h)){using=false;audio.play(Sound.Cue.CRAFT);return;}
             if(!w.creative&&(h.id()==16||h.id()==55)&&!down){
                 screen(Hud.BAG);ui.recipe=h.id()==55?12:4;return;
             }
@@ -236,7 +246,7 @@ public final class ErmVille {
         boolean ready=w.attack<=0;
         if(w.fight(h)){
             if(ready&&w.attack>0){
-                audio.play(w.item()==49||w.item()==World.SLING?Sound.Cue.ARROW:Sound.Cue.HIT);
+                audio.play(w.item()==49||w.item()==Vault.ARBALEST||w.item()==World.SLING?Sound.Cue.ARROW:Sound.Cue.HIT);
                 swing=.18;
             }
             progress=0;return;
@@ -251,6 +261,7 @@ public final class ErmVille {
         }
     }
     void draw(double time){
+        world.vault.prompt=target==null?"":Vault.label(target.id());
         var hud=ui.draw(world,renderer,logicalWidth(),fps,progress,swing>0);
         renderer.render(world,ww,wh,time,target,progress,hud,ui,swing);
     }
@@ -380,6 +391,11 @@ public final class ErmVille {
                 Checks.check(world.inv[5]==2&&world.inv[15]==9,"craft selection");
             }
         }
+        for(String name:List.of("hut","walmart","food","target","lodge","aisle","portal","gate","king","treasure")){
+            world=VaultChecks.picture(name);screen(Hud.PLAY);ui.profile.third=false;
+            target=world.aim();draw(2);Renderer.snapshot(ww,wh,dir.resolve(name+".png"));
+            Checks.check(glGetError()==GL_NO_ERROR,"render "+name);
+        }
         System.out.println("Graphics checks passed");
     }
     static void initGraphics(boolean test){
@@ -403,13 +419,13 @@ public final class ErmVille {
         long win=0;
         try{
             initGraphics(test);
-            win=glfwCreateWindow(test?1280:1600,test?720:900,"ErmVille",0,0);
-            if(win==0)throw new IllegalStateException("ErmVille requires OpenGL 3.3");
+            win=glfwCreateWindow(test?1280:1600,test?720:900,TITLE,0,0);
+            if(win==0)throw new IllegalStateException(TITLE+" requires OpenGL 3.3");
             if(!test)glfwMaximizeWindow(win);
             if(!test)glfwSetWindowSizeLimits(win,800,450,GLFW_DONT_CARE,GLFW_DONT_CARE);
             if(!test)glfwSetWindowAspectRatio(win,16,9);
             glfwMakeContextCurrent(win);glfwSwapInterval(1);GL.createCapabilities();
-            System.out.println("ErmVille on "+glGetString(GL_RENDERER));
+            System.out.println(TITLE+" on "+glGetString(GL_RENDERER));
             var game=new ErmVille(win);
             if(test)game.test(Path.of("build","screens"));else game.loop();
         }finally{

@@ -8,7 +8,8 @@ final class Models {
     final int program,vao=glGenVertexArrays(),buffer=glGenBuffers(),empty=glGenVertexArrays();
     final FloatBuffer data=BufferUtils.createFloatBuffer(16*4096);
     double x,y,z,c,s,tilt,flash;
-    int u(String name){return glGetUniformLocation(program,name);}
+    final java.util.HashMap<String,Integer> uniforms=new java.util.HashMap<>();
+    int u(String name){return uniforms.computeIfAbsent(name,k->glGetUniformLocation(program,k));}
     Models()throws Exception{
         try(var a=World.asset("model.vert");var b=World.asset("model.frag")){
             program=Renderer.program(new String(a.readAllBytes()),new String(b.readAllBytes()));
@@ -102,6 +103,36 @@ final class Models {
     }
     void item(int id,double a,double b,double d,double size){
         if(id==0)return;
+        if(id>=Vault.STAR&&id<=Vault.TONIC){
+            int ice=0x85efff,fire=0xff6a32,gold=0xffcb59,iron=0x324264;
+            if(id==Vault.TONIC){
+                box(a,b,d,.53*size,.56*size,.52*size,0xff5244);
+                box(a,b+.65*size,d,.26*size,.21*size,.26*size,gold);
+                box(a,b+.86*size,d,.19*size,.09*size,.19*size,0x82422a);
+            }else if(id<=Vault.CRYSTAL){
+                for(int i=-1;i<=1;i++)part(a+i*.48*size,b,d,.23*size,(i==0?.87:.51)*size,
+                    .33*size,id==Vault.STAR?ice:fire,-1,i*.31);
+            }else if(id==Vault.ARBALEST){
+                box(a,b,d,.21*size,.2*size,1.74*size,iron);
+                for(int j=-1;j<=1;j+=2)for(int i=0;i<6;i++){
+                    box(a+j*(.2+i*.23)*size,b,d+(.96-.03*i*i)*size,.16*size,.11*size,.135*size,i==5?ice:gold);
+                    box(a+j*(.12+i*.23)*size,b,d+(-.68+.18*i)*size,.13*size,.033*size,.09*size,ice);
+                }
+                part(a,b+.22*size,d+.67*size,.07*size,.075*size,1.43*size,ice,-1,0);
+            }else{
+                box(a,b,d,.14*size,1.07*size,.14*size,iron);
+                box(a,b-.84*size,d,.18*size,.11*size,.17*size,gold);
+                if(id==Vault.SABER){
+                    box(a,b+.56*size,d,.65*size,.108*size,.174*size,gold);
+                    box(a,b+1.74*size,d,.22*size,1.13*size,.114*size,fire);
+                    part(a,b+1.91*size,d,.099*size,1.18*size,.12*size,0xffef83,-1,0);
+                }else{
+                    box(a,b+1.06*size,d,1.11*size,.23*size,.21*size,ice);
+                    for(int j=-1;j<=1;j+=2)box(a+j*1.07*size,b+.83*size,d,.156*size,.28*size,.18*size,iron);
+                }
+            }
+            return;
+        }
         if(id==World.CART||id==World.RAFT){
             boolean cart=id==World.CART;
             for(int j=-2;j<=2;j++)box(a+j*.36*size,b,d,.17*size,.2*size,size,j%2==0?0xcc8144:0x864822);
@@ -242,6 +273,34 @@ final class Models {
         int k=e.kind,ink=0x28212a,cream=0xffe6c2;
         double step=sin(e.walk),wag=sin(time*3+e.x);
         if(k==World.SHOT){box(0,0,0,.098,.09,.1,0xb9c6c8);return;}
+        if(k==Vault.BOSS){
+            int basalt=0x44394c,slate=0x6f647b,brass=0xe9a649,magma=e.wind>0?0xffef81:0xff5424;
+            box(0,1.44,0,.57,.54,.36,basalt);
+            for(int i=0;i<4;i++)box(0,1.03+i*.24,.37,.53-.03*i,.094,.039,i==0?brass:slate);
+            part(0,1.59,.442,.182,.173,.04,magma,-1,0);
+            box(0,2.33,0,.448,.385,.36,basalt);
+            box(0,2.674,0,.506,.075,.41,brass);
+            for(int i=-2;i<=2;i++)box(i*.207,2.8,.32,.064,i%2==0?.21:.115,.074,brass);
+            part(0,2.76,.421,.07,.13,.034,magma,-1,0);
+            for(int j=-1;j<=1;j+=2){
+                part(.203*j,2.38,.375,.155,.047,.029,magma,-1,0);
+                box(.29*j,2.162,.369,.089,.143,.065,slate);
+                box(.31*j,.607,j*.1*step,.216,.428,.227,basalt);
+                box(.31*j,.192,j*.1*step+.035,.26,.176,.31,slate);
+                box(.31*j,.33,j*.1*step,.26,.046,.31,brass);
+                double raise=e.wind*.86;
+                box(.77*j,1.99+.32*raise,0,.31,.204,.442,slate);
+                box(.78*j,2.13+.32*raise,0,.329,.06,.46,brass);
+                box(.81*j,1.48+raise,.13,.205,.389,.259,basalt);
+                box(.81*j,1.17+raise,.3,.28,.296,.31,slate);
+                part(.81*j,1.19+raise,.61,.19,.053,.025,magma,-1,0);
+                for(int i=0;i<4;i++){
+                    double t=time*1.83+i*1.57+j*.8;
+                    part(1.2*cos(t),1.6+j*.93+.32*sin(2*t),1.2*sin(t),.034,.067,.034,magma,-1,t);
+                }
+            }
+            return;
+        }
         if(k==World.ZOMBIE){
             int moss=0x84a455,rag=0x874530;
             double lunge=e.wind*.19;

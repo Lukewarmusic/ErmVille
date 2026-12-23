@@ -24,7 +24,8 @@ final class Hud {
     Profile profile=new Profile();
     Hud()throws IOException{
         try(var in=World.asset("items.png")){sheet=ImageIO.read(in);}
-        try(var in=World.asset("names.txt")){names=Arrays.copyOf(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split("\\R"),70);}
+        try(var in=World.asset("names.txt")){names=Arrays.copyOf(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split("\\R"),76);}
+        System.arraycopy(Vault.ITEMS,0,names,Vault.STAR,Vault.ITEMS.length);
         names[World.CART]="Wooden cart";names[World.RAFT]="Log raft";
         names[0]="Hand";
         names[41]="Rock";names[42]="Slingshot";names[43]="Baseball bat";names[44]="Hammer";
@@ -81,20 +82,22 @@ final class Hud {
         g.setPaint(new GradientPaint(0,0,new Color(8,20,25,214),width*.68f,0,new Color(8,20,25,0)));
         g.fillRect(0,0,width,720);
         int x=width/13;
-        logo(x,149);
-        text("G R A S S L A N D S",x,258,16,PAPER,false);
+        logo(x,141);
+        box(x+441,145,102,63,INK);box(x+445,149,94,52,0x247976);
+        text("3D",x+492,189,39,PAPER,true);
+        text("Lukewarm Mine and Build Simulator",x,257,24,PAPER,false);
         option(SURVIVAL,x,305,350,"Survival",28);
         option(CREATIVE,x,369,350,"Creative",63);
         option(EDIT,x,433,350,profile.created?"Edit character":"Create character",19);
         option(PRACTICE,x,497,350,"Combat practice",World.HAMMER);
         option(QUIT,x,561,350,"Exit",38);
-        text("Shift   Sprint      E   Inventory      F11   Fullscreen",x,652,16,PAPER,false);
+        text("Shift   Sprint      E   Inventory      F7   Survey",x,652,16,PAPER,false);
     }
     void pause(World w,Renderer r){
         veil(0,0,width,720,138);int x=cx-195;
         panel(x-28,14,446,692);
         text("Paused",cx,57,28,PAPER,true);
-        option(RESUME,x,76,390,"Resume",0);
+        option(RESUME,x,76,390,"Resume",-1);
         option(QUALITY,x,136,390,"Graphics    "+r.mode(),37);
         option(VIEW,x,196,390,profile.third?"Third person    F5":"First person    F5",4);
         range(x,278,FOV,"Field of view",profile.fov+"°",(profile.fov-60)*370/60);
@@ -103,7 +106,7 @@ final class Hud {
         option(w.creative?HOME:PEACE,x,450,390,w.creative?"Return to spawn":"Peaceful    "+(w.peaceful?"On":"Off"),1);
         option(SWITCH,x,510,390,w.training?"Leave practice":"Save and change world",16);
         option(QUIT,x,570,390,w.training?"Exit":"Save and exit",15);
-        text("F3   Stats     F6   Audio     F11   Fullscreen",cx,663,15,MUTED,true);
+        text("F3   Stats     F7   Survey     F11   Fullscreen",cx,663,15,MUTED,true);
     }
     void range(int x,int y,int id,String name,String value,int at){
         text(name,x,y,18,PAPER,false);text(value,x+330,y,17,GOLD,true);
@@ -181,11 +184,11 @@ final class Hud {
         }
         if(gear&&!w.creative)equipment(w,x);
         else{
-        int cols=w.creative?11:8,step=w.creative?79:47,n=0;
+        int cols=w.creative?9:8,step=w.creative?84:47,n=0;
         int[] ids=w.creative?World.PALETTE:java.util.stream.IntStream.range(1,w.inv.length).filter(i->w.inv[i]>0).toArray();
         if(!w.creative)for(int j=0;j<64;j++)box(x+26+j%8*step,108+j/8*step,42,42,0x1c2b32);
         for(int id:ids){
-            int a=x+26+n%cols*step,b=108+n/cols*step,s=step-5;n++;
+            int a=x+(w.creative?88:26)+n%cols*step,b=108+n/cols*step,s=step-5;n++;
             boolean over=button(a,b,s,s,EQUIP+id);
             box(a,b,s,s,over?MINT:w.item()==id?GOLD:0x475954);
             box(a+2,b+2,s-4,s-4,over?0x58784c:INK);
@@ -243,7 +246,17 @@ final class Hud {
         if(gear&&!w.creative)return;
         int center=w.creative?cx:x+211;
         if(!w.creative)text("Shift   Sprint     Ctrl   Dive     F5   View",center,508,15,MUTED,true);
-        if(hover>=EQUIP&&hover<CRAFT)text(names[hover-EQUIP],center,557,18,GOLD,true);
+        if(hover>=EQUIP&&hover<CRAFT){
+            int item=hover-EQUIP;
+            text(names[item],center,557,18,GOLD,true);
+            String hint=switch(item){
+                case Vault.SABER->"Restores 2 health on a kill";
+                case Vault.ARBALEST->"Uses arrows and stuns foes";
+                case Vault.TONIC->"Right click to heal 6 health";
+                default->"";
+            };
+            if(!hint.isEmpty())text(hint,center,532,14,MINT,true);
+        }
         text(w.creative?"Click to equip     G   Flight     E   Close":"Click to equip     E   Close",center,587,16,MUTED,true);
     }
     void hearts(int hp){
@@ -258,7 +271,7 @@ final class Hud {
             veil(x,y,63,63,210);
             if(hot){box(x-2,y-2,67,67,PAPER);box(x+2,y+2,59,59,0x584b39);}
             else{box(x+1,y+1,61,2,0x84918a);box(x+1,y+3,2,58,0x64716a);}
-            if(i==0||b>0)icon(b,x+10,y+9,44);
+            if(b>0)icon(b,x+10,y+9,44);
             if(!w.creative&&w.inv[b]>1)text(""+w.inv[b],x+43,y+57,15,PAPER,true);
             text(""+(i+1),x+5,y+15,12,MUTED,false);
         }
@@ -266,7 +279,10 @@ final class Hud {
     BufferedImage draw(World w,Renderer r,int width,int fps,double progress,boolean swing){
         this.width=width;cx=width/2;
         boolean showHit=w.lastHit!=null&&w.hitTime>0;
-        int hash=Objects.hash(showHit?31*w.lastHit.kind+w.lastHit.hp:-1,w.hitTime>1.77,width,screen,recipe,ready,gear,w.armor.revision,w.training,w.ride.id,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.distance,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
+        var boss=w.vault.boss;
+        String bearing=w.vault.bearing(w);
+        boolean danger=boss!=null&&boss.wind>0;
+        int hash=Objects.hash(boss==null?0:boss.hp,danger,bearing,w.vault.prompt,showHit?31*w.lastHit.kind+w.lastHit.hp:-1,w.hitTime>1.77,width,screen,recipe,ready,gear,w.armor.revision,w.training,w.ride.id,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.distance,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
             w.notice>0?w.note:"",Arrays.hashCode(w.inv),Arrays.hashCode(w.bar),r.preset,debug?fps:-1,
             debug?w.worldX():0,debug?(int)w.y:0,debug?w.worldZ():0,(int)(progress*12),swing);
         if(img!=null&&lastHash==hash)return null;
@@ -298,8 +314,8 @@ final class Hud {
                     text(armor+"% guard",60,debug?178:80,15,MINT,false);
                 }
                 if(w.training)text("PRACTICE    /    M to leave",width-154,40,16,GOLD,true);
-                if(w.item()==World.SLING||w.item()==49){
-                    int ammo=w.item()==49?50:World.ROCK;
+                if(w.item()==World.SLING||w.item()==49||w.item()==Vault.ARBALEST){
+                    int ammo=w.item()==World.SLING?World.ROCK:50;
                     veil(cx+233,649,93,43,180);icon(ammo,cx+239,653,34);
                     text(""+w.inv[ammo],cx+293,677,18,PAPER,true);
                 }
@@ -324,7 +340,20 @@ final class Hud {
             veil(cx-2,349,5,23,123);veil(cx-11,358,23,5,123);
             box(cx-1,351,3,19,0xffffff);box(cx-9,359,19,3,0xffffff);
             }
-            if(showHit){
+            if(!bearing.isEmpty()){
+                veil(width-333,65,316,33,189);text(bearing,width-175,87,15,MINT,true);
+            }
+            if(!w.vault.prompt.isEmpty()&&w.notice<=0){
+                veil(cx-192,545,384,32,177);text(w.vault.prompt,cx,567,16,GOLD,true);
+            }
+            if(boss!=null){
+                veil(cx-201,16,402,67,211);
+                text((w.vault.enraged?"Enraged   /   ":"")+"Cinder King     "+boss.hp+" / "+Vault.LIFE,cx,42,19,GOLD,true);
+                box(cx-184,55,368,12,INK);box(cx-184,55,368*boss.hp/Vault.LIFE,12,0xff5439);
+                if(danger){
+                    veil(cx-147,91,294,32,205);text("MOVE  •  Get clear of the ring",cx,113,16,0xff9c6b,true);
+                }
+            }else if(showHit){
                 boolean ghost=w.lastHit.kind==World.GHOST;
                 int health=Math.max(0,w.lastHit.hp),full=ghost?9:15;
                 int accent=ghost?0x81e7ed:0xffbc71;

@@ -109,7 +109,7 @@ final class Frontier {
             var patch=new HashMap<Integer,Byte>();
             for(int j=0;j<size;j++){
                 int index=in.readUnsignedShort();byte id=in.readByte();
-                if(index<256||index>=D*D*H||id<0||id>70)throw new IOException("Invalid edit");
+                if(index<256||index>=D*D*H||id<0||id>70&&id!=Sites.EMPTY&&id!=Sites.RELIC)throw new IOException("Invalid edit");
                 patch.put(index,id);
             }
             edits.put(key,patch);

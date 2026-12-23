@@ -65,7 +65,7 @@ class Setup {
             cp.add(dependency(name,"").toString());
             cp.add(dependency(name,"-natives-"+platform).toString());
         }
-        System.out.println("Building ErmVille...");
+        System.out.println("Building ErmVille 3D: Lukewarm Mine and Build Simulator...");
         var options = new ArrayList<>(List.of("-encoding","UTF-8","-cp",cp.toString(),"-d","build/local"));
         try (var files = Files.list(Path.of("src"))) {
             files.map(Path::toString).filter(s->s.endsWith(".java")).forEach(options::add);

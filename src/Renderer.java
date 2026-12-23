@@ -46,10 +46,15 @@ final class Renderer {
     final HashMap<String,Integer> uniforms=new HashMap<>();
     final Scenery scenery=new Scenery();
     final ArrayList<Integer> lamps=new ArrayList<>();
+    final FloatBuffer lights=BufferUtils.createFloatBuffer(4*12);
+    boolean lightsDirty;
+    final int finishQuality,finishVision;
+    int lampCell=-1,lightRevision;
     int revision,rw,rh,quality=2,preset=0;
     double scale=1;
     World previous;
     int u(String key){return uniforms.computeIfAbsent(key,k->glGetUniformLocation(scene,k));}
+    int uniform(int program,String name){return program==scene?u(name):models.u(name);}
     static int texture(int type,int filter){
         int id=glGenTextures();
         glBindTexture(type,id);
@@ -70,6 +75,8 @@ final class Renderer {
         glBindVertexArray(glGenVertexArrays());
         try(var in=World.asset("world.frag")){scene=program(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));}
         try(var in=World.asset("finish.frag")){finish=program(new String(in.readAllBytes()));}
+        finishQuality=glGetUniformLocation(finish,"quality");
+        finishVision=glGetUniformLocation(finish,"vision");
         models=new Models();
         overlay=program(OVERLAY);
         glUseProgram(scene);
@@ -82,6 +89,9 @@ final class Renderer {
         hud=texture(GL_TEXTURE_2D,GL_LINEAR);
         frame=texture(GL_TEXTURE_2D,GL_LINEAR);
         fbo=glGenFramebuffers();
+        glActiveTexture(GL_TEXTURE3);
+        texture(GL_TEXTURE_2D,GL_LINEAR);upload(new SiteArt().image);
+        glUniform1i(u("sites"),3);
         glActiveTexture(GL_TEXTURE1);
         tiles=texture(GL_TEXTURE_2D,GL_NEAREST);
         try(var in=World.asset("tiles.png")){upload(ImageIO.read(in));}
@@ -90,22 +100,37 @@ final class Renderer {
     }
     void updateWorld(World w,int distance){
         if(w!=previous||revision!=w.revision||scenery.pad!=Scenery.padding(distance)){
+            boolean lightsChanged=w!=previous||scenery.generation!=w.frontier.generation||w.lightRevision!=lightRevision;
             revision=w.revision;previous=w;
             int before=scenery.side;
             scenery.rebuild(w,distance);
             int side=scenery.side;
             if(before!=side)glTexImage3D(GL_TEXTURE_3D,0,GL_R8,side,side,World.H,0,GL_RED,GL_UNSIGNED_BYTE,0L);
-            glTexSubImage3D(GL_TEXTURE_3D,0,0,0,0,side,side,World.H,GL_RED,GL_UNSIGNED_BYTE,scenery.upload);
+            glPixelStorei(GL_UNPACK_ALIGNMENT,1);
+            glTexSubImage3D(GL_TEXTURE_3D,0,scenery.x0,scenery.z0,scenery.y0,scenery.width,scenery.depth,
+                scenery.layers,GL_RED,GL_UNSIGNED_BYTE,scenery.upload);
+            glPixelStorei(GL_UNPACK_ALIGNMENT,4);
             glUniform1i(u("ceiling"),scenery.ceiling);
-            lamps.clear();
-            for(int i=0;i<w.blocks.length;i++)if(w.blocks[i]==24||w.blocks[i]==37)lamps.add(i);
+            if(lightsChanged){
+                lightsDirty=true;lightRevision=w.lightRevision;lampCell=-1;lamps.clear();
+                for(int i=0;i<w.blocks.length;i++)if(w.blocks[i]==24||w.blocks[i]==37)lamps.add(i);
+            }
         }
-        if(lamps.size()>12)lamps.sort(Comparator.comparingDouble(i->World.dist(i%128+.5-w.x,i/World.S-.5-w.y,i/128%128+.5-w.z)));
-        int n=min(12,lamps.size());
-        glUniform1i(u("lightCount"),n);
-        for(int i=0;i<n;i++){
-            int p=lamps.get(i);
-            glUniform4f(u("lights["+i+"]"),p%128+.5f,p/World.S+.5f,p/128%128+.5f,w.blocks[p]==37?1:0);
+        int current=World.idx((int)w.x,(int)w.y,(int)w.z);
+        if(lamps.size()>12&&current!=lampCell){
+            lightsDirty=true;lampCell=current;
+            lamps.sort(Comparator.comparingDouble(i->{
+                double a=i%128+.5-w.x,b=i/World.S-.5-w.y,c=i/128%128+.5-w.z;
+                return a*a+b*b+c*c;
+            }));
+        }
+        if(lightsDirty){
+            lights.clear();
+            for(int i=0;i<min(12,lamps.size());i++){
+                int p=lamps.get(i);
+                lights.put(p%128+.5f).put(p/World.S+.5f).put(p/128%128+.5f).put(w.blocks[p]==37?1:0);
+            }
+            lights.flip();
         }
         int count=0;
         for(var e:w.entities){
@@ -116,6 +141,10 @@ final class Renderer {
         glUniform4f(u("feet["+count+"]"),(float)w.x,(float)w.y,(float)w.z,1.8f);
         glUniform1i(u("footCount"),count+1);
         glUniform1i(u("vehicle"),w.ride.id);
+        Vault v=w.vault;
+        if(v.boss!=null&&v.boss.wind>0)glUniform4f(u("hazard"),(float)(v.x(w)+v.markX),
+            (float)(v.z(w)+v.markZ),(float)v.radius,(float)v.boss.wind);
+        else glUniform4f(u("hazard"),0,0,0,0);
     }
     String mode(){return new String[]{"Auto","Max","Fast"}[preset];}
     void cycle(){
@@ -149,11 +178,11 @@ final class Renderer {
         double aspect=(double)width/height,lens=tan(toRadians(profile.fov*.5))/aspect;
         double ex=w.x,ey=w.y+1.62,ez=w.z;
         double rx=cos(w.yaw),rz=-sin(w.yaw),ux=sin(w.yaw)*sin(w.pitch),uy=cos(w.pitch),uz=cos(w.yaw)*sin(w.pitch);
-        double back=0;
+        double back=0,fx=-sin(w.yaw)*uy,fy=sin(w.pitch),fz=-rx*uy;
         if((profile.third||w.ride.id!=0)&&menu.screen!=Hud.TITLE&&menu.screen!=Hud.CREATE){
             double offset=w.ride.id!=0?.29:.215,lift=w.ride.id!=0?.045:.13;
             for(double t=.05;t<=(w.ride.id!=0?5.4:4.2);t+=.05){
-                double a=w.x+t*(-w.dx()+offset*rx+lift*ux),b=w.y+1.62+t*(-w.dy()+lift*uy),c=w.z+t*(-w.dz()+offset*rz+lift*uz);
+                double a=w.x+t*(-fx+offset*rx+lift*ux),b=w.y+1.62+t*(-fy+lift*uy),c=w.z+t*(-fz+offset*rz+lift*uz);
                 if(a<.18||c<.18||a>127.82||c>127.82||b<.18||blocked(w,a,b,c))break;
                 back=t;ex=a;ey=b;ez=c;
             }
@@ -163,22 +192,22 @@ final class Renderer {
         for(int i=0;i<2;i++){
             int program=i==0?scene:models.program;
             glUseProgram(program);
-            glUniform3f(glGetUniformLocation(program,"eye"),(float)ex,(float)ey,(float)ez);
-            glUniform3f(glGetUniformLocation(program,"forwardDir"),(float)w.dx(),(float)w.dy(),(float)w.dz());
-            glUniform3f(glGetUniformLocation(program,"rightDir"),(float)rx,0,(float)rz);
-            glUniform3f(glGetUniformLocation(program,"upDir"),(float)ux,(float)uy,(float)uz);
-            glUniform2f(glGetUniformLocation(program,"shift"),(float)(-.215*back/focus),(float)(-.13*back/focus));
-            glUniform1f(glGetUniformLocation(program,"lens"),(float)lens);
-            glUniform1f(glGetUniformLocation(program,"aspect"),(float)aspect);
-            glUniform1i(glGetUniformLocation(program,"pad"),scenery.pad);
-            glUniform1f(glGetUniformLocation(program,"viewRange"),profile.distance);
-            glUniform1f(glGetUniformLocation(program,"clockHour"),(float)(w.hour%24));
+            glUniform3f(uniform(program,"eye"),(float)ex,(float)ey,(float)ez);
+            glUniform3f(uniform(program,"forwardDir"),(float)fx,(float)fy,(float)fz);
+            glUniform3f(uniform(program,"rightDir"),(float)rx,0,(float)rz);
+            glUniform3f(uniform(program,"upDir"),(float)ux,(float)uy,(float)uz);
+            glUniform2f(uniform(program,"shift"),(float)(-.215*back/focus),(float)(-.13*back/focus));
+            glUniform1f(uniform(program,"lens"),(float)lens);
+            glUniform1f(uniform(program,"aspect"),(float)aspect);
+            glUniform1i(uniform(program,"pad"),scenery.pad);
+            glUniform1f(uniform(program,"viewRange"),profile.distance);
+            glUniform1f(uniform(program,"clockHour"),(float)(w.hour%24));
+            if(lightsDirty){
+                glUniform1i(uniform(program,"lightCount"),lights.remaining()/4);
+                if(lights.hasRemaining())glUniform4fv(uniform(program,"lights[0]"),lights);
+            }
         }
-        glUniform1i(models.u("lightCount"),min(12,lamps.size()));
-        for(int i=0;i<min(12,lamps.size());i++){
-            int p=lamps.get(i);
-            glUniform4f(models.u("lights["+i+"]"),p%128+.5f,p/World.S+.5f,p/128%128+.5f,w.blocks[p]==37?1:0);
-        }
+        lightsDirty=false;
         glUseProgram(scene);
         if(hit==null)glUniform3f(u("marked"),-10,-10,-10);
         else glUniform3f(u("marked"),hit.a(),hit.b(),hit.c());
@@ -218,8 +247,8 @@ final class Renderer {
         glBindFramebuffer(GL_FRAMEBUFFER,0);
         glViewport(0,0,width,height);
         glUseProgram(finish);glBindTexture(GL_TEXTURE_2D,frame);
-        glUniform1i(glGetUniformLocation(finish,"quality"),quality);
-        glUniform1i(glGetUniformLocation(finish,"vision"),w.armor.has(Armor.Perk.VISION)?1:0);
+        glUniform1i(finishQuality,quality);
+        glUniform1i(finishVision,w.armor.has(Armor.Perk.VISION)?1:0);
         glDrawArrays(GL_TRIANGLES,0,3);
         glUseProgram(overlay);glBindTexture(GL_TEXTURE_2D,hud);
         if(ui!=null)upload(ui);

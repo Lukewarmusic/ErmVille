@@ -38,7 +38,7 @@ void main(){
     for(int j=1;j<=12;j++){
         vec3 p=position+sun*(float(j)*.46);
         int b=cellAt(p);
-        if(b>0&&b<64&&b!=11&&b!=58&&(b<18||b>25)){shade=.28;break;}
+        if(b>0&&(b<64||b>=80)&&b!=11&&b!=58&&(b<18||b>25)){shade=.28;break;}
     }
  }
  vec3 q=abs(local);

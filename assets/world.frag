@@ -2,7 +2,8 @@
 out vec4 color;
 uniform sampler3D grid;
 uniform sampler2DArray materials;
-uniform sampler2D tiles;
+uniform sampler2D tiles,sites;
+uniform vec4 hazard;
 uniform vec3 eye,forwardDir,rightDir,upDir,marked;
 uniform float aspect,clockHour,time,progress;
 uniform int quality,footCount,lightCount;
@@ -23,7 +24,7 @@ int rawCell(ivec3 p){
  if(any(lessThan(p,ivec3(0)))||any(greaterThanEqual(p,ivec3(128+2*pad,68,128+2*pad))))return 0;
  return int(texelFetch(grid,p.xzy,0).r*255.+.5);
 }
-int material(int b){return b>=72?(b<76?1:4):b>=64?11:b;}
+int material(int b){return b>=80?b:b>=72?(b<76?1:4):b>=64?11:b;}
 int cell(ivec3 p){return material(rawCell(p));}
 vec3 incline(int code){
  int side=(code-72)%4;
@@ -76,7 +77,7 @@ Hit trace(vec3 ro,vec3 rd,int limit,bool skipWater){
   int code=rawCell(p),b=material(code);
   if(b!=0&&!(b==11&&skipWater)){
    float exitT=min(next.x,min(next.y,next.z));
-   if(code>=72){
+   if(code>=72&&code<80){
     vec3 slope=incline(code);
     float delta=planeDistance(slope,ro+rd*t-vec3(p));
     float denom=dot(slope,rd);
@@ -114,7 +115,12 @@ Hit trace(vec3 ro,vec3 rd,int limit,bool skipWater){
     if(b==1)tile=n.y>0.?1:n.y<0.?2:41;
     if(n.y!=0.&&(b==5||b==7||b==9))tile=42+(b-5)/2;
     if(b==16&&n.y>0.)tile=45;
-    vec4 tex=atlas(tile,q);
+    vec4 tex;
+    if(b>=80){
+     if(b>=96&&n.z<.5)tile=92;
+     int id=tile-80;
+     tex=textureLod(sites,(vec2(id%8,id/8)+.006+.988*fract(q))/vec2(8.,5.),0.);
+    }else tex=atlas(tile,q);
     if(b!=58||tex.a>.45)return Hit(t,n,p,b,tex);
    }
   }
@@ -132,7 +138,7 @@ float shadow(vec3 start,vec3 sun){
  for(int i=0;i<54;i++){
   if(p.y>ceiling||i>14+quality*13)break;
   int code=rawCell(p);
-  if(code>=72){
+  if(code>=72&&code<80){
    vec3 v=incline(code);
    float a=planeDistance(v,start+entry*sun-vec3(p));
    float b=planeDistance(v,start+min(side.x,min(side.y,side.z))*sun-vec3(p));
@@ -168,6 +174,7 @@ vec3 surface(Hit h,vec3 ro,vec3 rd,bool indirect){
     float lip=shape>=72?-planeDistance(incline(shape),local):1.-local.y;
     grass=lip<.105+.162*noise(vec2(p.x+p.z,p.y)*vec2(11.,1.8));
  }
+ if(b>=96&&n.z>.5)return base*base*(.45+.9*day);
  float depth=smoothstep(15.,26.,p.y);
  vec3 q=p+n*.006;
  float shade=indirect?1.:shadow(q,sun);
@@ -287,6 +294,8 @@ vec3 surface(Hit h,vec3 ro,vec3 rd,bool indirect){
  }
  vec3 tint=base*base;
  vec3 col=illum*tint*occlusion;
+ if(b>=80&&b<=89)col+=tint*.15;
+ if((b>=82&&b<=87)&&max(base.r,base.b)>.68)col+=tint*1.4;
  if(b==37||b==14||b==24||b==55)col+=tint*max(0.,max(base.g,base.r)-.5)*(b==37?3.1:1.45);
  if(!indirect){
   vec3 halfVec=normalize(sun-rd);
@@ -370,6 +379,14 @@ void main(){
    vec2 offset=q.xz+sun.xz*feet[i].w*.24;
    col*=1.-.75*(1.-smoothstep(.0,radius,length(offset)))*exp(q.y*2.);
   }
+ }
+ if(hazard.w>0.&&h.n.y>.5){
+    vec3 pos=eye+rd*d;
+    float edge=length(pos.xz-hazard.xy)-hazard.z;
+    if(abs(pos.y-8.)<.2&&edge<.07){
+       float ring=1.-smoothstep(.03,.115,abs(edge));
+       col+=vec3(1.,.046,.006)*(.23+.23*hazard.w+ring*2.);
+    }
  }
  float range=d*length(rd.xz);
  vec3 horizon=mix(vec3(.01,.022,.052),vec3(.51,.729,.961),day);

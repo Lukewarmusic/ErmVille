@@ -5,9 +5,9 @@ import java.awt.image.BufferedImage;
 final class GearArt {
     static final int WHITE=0xf4f9ee, STEEL=0x9fb8c8, BLUE=0x54728b, EDGE=0x20323f,
         DARK=0x613425, WOOD=0xbf7137, GOLD=0xffc65a, CYAN=0x47e3ce;
-    static final BufferedImage[] ICONS=new BufferedImage[70];
+    static final BufferedImage[] ICONS=new BufferedImage[76];
     static {
-        for(int i:new int[]{41,42,43,44,64,65,66,67,68,69})ICONS[i]=draw(i);
+        for(int i:new int[]{41,42,43,44,64,65,66,67,68,69,70,71,72,73,74,75})ICONS[i]=draw(i);
     }
     static void rect(Graphics2D g,int color,int x,int y,int w,int h){
         g.setColor(new Color(color));g.fillRect(x,y,w,h);
@@ -16,6 +16,33 @@ final class GearArt {
         var image=new BufferedImage(20,20,BufferedImage.TYPE_INT_ARGB);
         var g=image.createGraphics();
         switch(id){
+            case Vault.STAR,Vault.CRYSTAL -> {
+                for(int i=0;i<3;i++){
+                    int y=i==1?1:7;
+                    rect(g,EDGE,2+5*i,y,6,18-y);rect(g,id==Vault.STAR?CYAN:0xff6138,3+5*i,y+1,4,16-y);
+                    rect(g,WHITE,4+5*i,y+2,1,6);
+                }
+            }
+            case Vault.SABER,Vault.PICK -> {
+                for(int i=0;i<15;i++){
+                    rect(g,EDGE,i+1,15-i,4,4);
+                    rect(g,i<5?WOOD:id==Vault.PICK?CYAN:0xff6732,i+1,15-i,3,3);
+                    if(i>6)rect(g,WHITE,i+1,15-i,1,1);
+                }
+                for(int i=0;i<8;i++)rect(g,id==Vault.PICK?CYAN:GOLD,i+(id==Vault.PICK?9:3),i+(id==Vault.PICK?2:10),3,3);
+            }
+            case Vault.ARBALEST -> {
+                for(int i=0;i<14;i++){
+                    rect(g,BLUE,2+i,15-i,4,4);rect(g,CYAN,2+i,15-i,2,2);
+                    rect(g,GOLD,4+i,2+i,3,3);
+                }
+                rect(g,WHITE,14,1,5,5);
+            }
+            case Vault.TONIC -> {
+                rect(g,DARK,6,1,8,6);rect(g,GOLD,5,4,10,2);
+                rect(g,STEEL,3,7,14,11);rect(g,0xf24d35,4,9,12,8);
+                rect(g,WHITE,6,12,8,2);rect(g,WHITE,9,10,2,6);
+            }
             case World.CART -> {
                 rect(g,DARK,1,5,18,9);rect(g,WOOD,2,5,16,6);
                 rect(g,GOLD,1,5,18,2);rect(g,CYAN,2,9,16,1);

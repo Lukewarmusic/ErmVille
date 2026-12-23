@@ -1,4 +1,5 @@
 @echo off
+title ErmVille 3D: Lukewarm Mine and Build Simulator
 setlocal
 cd /d "%~dp0"
 call "Play ErmVille.bat" --pc-check --travel

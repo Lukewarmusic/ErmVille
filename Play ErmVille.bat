@@ -1,4 +1,5 @@
 @echo off
+title ErmVille 3D: Lukewarm Mine and Build Simulator
 setlocal
 cd /d "%~dp0"
 set "JAVACMD=java"
@@ -14,6 +15,6 @@ if exist ErmVille.jar (
 )
 if not errorlevel 1 exit /b 0
 :problem
-echo ErmVille needs 64-bit Java 21 or newer and OpenGL 3.3. For source builds install a JDK from https://adoptium.net/
+echo ErmVille 3D: Lukewarm Mine and Build Simulator needs 64-bit Java 21 or newer and OpenGL 3.3. For source builds install a JDK from https://adoptium.net/
 pause
 exit /b 1

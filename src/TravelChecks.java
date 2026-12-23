@@ -45,10 +45,16 @@ final class TravelChecks {
         drive(w,200,1);check(w.x<74&&w.x>=72&&w.ride.speed<.1,"shoreline");
         Path dir=Files.createTempDirectory("erm-travel"),save=dir.resolve("w"),profile=dir.resolve("p");
         try{
-            World old=new World(false,42);old.save(save);
+            World old=new World(false,42);
+            old.set(54,28,76,57);old.save(save);
+            // Simulate a Hills and Wheels save without the new inventory extension.
+            byte[] raw;
+            try(var stream=new java.util.zip.GZIPInputStream(Files.newInputStream(save))){raw=stream.readAllBytes();}
+            try(var stream=new java.util.zip.GZIPOutputStream(Files.newOutputStream(save))){stream.write(raw,0,raw.length-29);}
             World migrated=World.load(save,false);
+            check(migrated.get(54,28,76)==57,"keep modified hut footprint");
             migrated.add(World.CART,1);migrated.save(save);
-            Path backup=dir.resolve("w.pre-vehicles");
+            Path backup=dir.resolve("w.pre-vaults");
             check(World.load(backup,false).inv[World.CART]==0,"earlier vehicle-free save");
             Files.delete(backup);
             w.save(save);World loaded=World.load(save,false);
