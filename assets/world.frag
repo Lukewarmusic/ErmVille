@@ -10,6 +10,7 @@ uniform vec4 feet[16],lights[12];
 uniform vec2 shift;
 uniform float lens;
 uniform int ceiling;
+uniform vec2 origin;
 in vec2 uv;
 const vec3 extent=vec3(128,68,128);
 const vec3 Y=vec3(0,1,0);
@@ -146,8 +147,10 @@ vec3 surface(Hit h,vec3 ro,vec3 rd,bool indirect){
     vec2 parallax=vec2(dot(U,rd),dot(V,rd))*(.55-mat.r)*.024/max(.32,abs(dot(n,rd)));
     mat=textureLod(materials,vec3(st+parallax,layer),lod);
   }
-  float variation=noise(st*.58+vec2(h.p.y))-.5;
-  if(grass)variation+=.48*(noise(st*2.75)-.5);
+  vec3 absolutePos=p+vec3(origin.x,0.,origin.y);
+  vec2 worldUV=vec2(dot(absolutePos,U),dot(absolutePos,V));
+  float variation=noise(worldUV*.58+vec2(h.p.y))-.5;
+  if(grass)variation+=.48*(noise(worldUV*2.75)-.5);
   grain=mat.r;
   vec2 slope=mat.gb-.5;
   if(grass){
@@ -158,7 +161,7 @@ vec3 surface(Hit h,vec3 ro,vec3 rd,bool indirect){
   else if(trunk&&b!=7)base=mix(base,b==5?vec3(.41,.238,.117):vec3(.29,.19,.116),.57);
   else if(leaf){
    vec3 foliage=b==6?vec3(.23,.42,.085):b==8?vec3(.34,.55,.115):b==10?vec3(.1,.304,.155):vec3(.8,.42,.079);
-   float vein=noise(st*vec2(49.,27.)+vec2(.16*sin(time+p.z),mat.r));
+   float vein=noise(st*vec2(49.,27.)+vec2(.16*sin(time+absolutePos.z),mat.r));
    base=mix(foliage,base,.29)*(.61+.74*vein)+vec3(.045,.023,.01);
   }
   else if(b==57)base=mix(vec3(.58,.54,.48),vec3(.63,.272,.161),smoothstep(.34,.54,mat.r));
@@ -217,7 +220,7 @@ vec3 surface(Hit h,vec3 ro,vec3 rd,bool indirect){
 }
 vec3 water(Hit h,vec3 rd){
  vec3 p=eye+h.d*rd;
- vec2 x=p.xz;
+ vec2 x=p.xz+origin;
  float a=time*.82;
  vec2 ripple=vec2(sin(x.x*5.+a)+sin(x.y*4.-a*2.),cos(x.y*6.+a)+sin((x.x+x.y)*9.+a));
  if(quality>0){
@@ -238,7 +241,7 @@ vec3 water(Hit h,vec3 rd){
   vec3 refDir=refract(rd,n,.75),inside=p-.014*h.n;
   Hit r=trace(inside,refDir,18,true);
   if(r.b!=0){
-   vec2 floorUV=(inside+r.d*refDir).xz;
+   vec2 floorUV=(inside+r.d*refDir).xz+origin;
    float caustic=abs(noise(floorUV*3.+ripple*.095+a*.34)-.5);
    vec3 bed=surface(r,inside,refDir,true)*vec3(.47,.92,.88)*(1.+1.8*exp(-34.*caustic));
    blue=mix(blue,bed,exp(-r.d*.65));
@@ -274,7 +277,11 @@ void main(){
   }
  }
  vec3 mist=mix(vec3(.016,.022,.037),mix(vec3(.028,.046,.088),vec3(.65,.79,1.),day),smoothstep(16.,25.,eye.y));
- if(d<99.)col=mix(col,mist,1.-exp(-.000125*d*d));
+ // The eye is always at least 43 blocks from the edge of the resident grid.
+ // Fade by horizontal distance, so a high camera can still see the ground below.
+ float range=d*length(rd.xz);
+ if(d<99.)col=mix(col,mist,max(1.-exp(-.000125*d*d),smoothstep(24.,43.,range)));
+ else col=mix(mist,col,smoothstep(-.02,.18,rd.y)*smoothstep(15.,26.,eye.y));
  if(quality==2&&day>.15&&!wet&&eye.y>19.){
   // March short sections of the view ray to catch sunbeams through tree cover.
   float lengthM=min(d,16.),light=0.;

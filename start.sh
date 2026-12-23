@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
-if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then
+if [[ -x runtime/bin/java.exe && "$(uname -s)" =~ ^(MINGW|MSYS|CYGWIN) ]]; then
+    java="$PWD/runtime/bin/java.exe"
+elif [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then
     java="$JAVA_HOME/bin/java"
 else
     java=java

@@ -47,6 +47,35 @@ final class Models {
     }
     void item(int id,double a,double b,double d,double size){
         if(id==0)return;
+        if(id==World.ROCK){
+            box(a,b,d,size*.75,size*.63,size*.65,0x94a8b4);
+            box(a,b+.58*size,d,size*.48,size*.19,size*.45,0xdce6dd);
+            return;
+        }
+        if(id>=World.SLING&&id<=World.HAMMER){
+            box(a,b,d,.145*size,1.17*size,.15*size,0x81492d);
+            box(a,b-.6*size,d,.18*size,.31*size,.18*size,0x2f827e);
+            box(a,b-.96*size,d,.19*size,.085*size,.19*size,0xe2ac58);
+            if(id==World.SLING){
+                for(int j=-1;j<=1;j+=2){
+                    for(int i=0;i<4;i++){
+                        box(a+j*size*(.14+i*.15),b+size*(.67+.16*i),d,.13*size,.14*size,.13*size,0xcc8144);
+                        box(a+j*size*(.58-i*.17),b+size*(1.33-.07*i),d-size*.09*i,.12*size,.046*size,.06*size,0x51dabb);
+                    }
+                }
+                box(a,b+size*1.1,d-size*.32,.21*size,.13*size,.12*size,0x4f403f);
+            }else if(id==World.BAT){
+                box(a,b+.65*size,d,.218*size,.45*size,.21*size,0xb56e37);
+                box(a,b+1.55*size,d,.29*size,.77*size,.265*size,0xeca957);
+                box(a,b+2.31*size,d,.22*size,.09*size,.22*size,0xffcf87);
+                for(int j=0;j<2;j++)box(a,b+(1.76+j*.2)*size,d,.3*size,.05*size,.275*size,0x7f3c28);
+            }else{
+                box(a,b+size*1.24,d,size*.91,size*.45,size*.39,0x6f8292);
+                for(int j=-1;j<=1;j+=2)box(a+j*.76*size,b+size*1.24,d,size*.205,size*.5,size*.44,0xbad0da);
+                box(a,b+size*1.24,d,.18*size,size*.5,size*.42,0xf1b34e);
+            }
+            return;
+        }
         if(World.placeable(id)&&!World.plant(id)){
             part(a,b,d,size,size,size,0xffffff,id,0);return;
         }
@@ -97,6 +126,36 @@ final class Models {
         box(0,1.136,-.29,.21,.073,.018,0xb37947);
         box(0,1.056,-.31,.037,.051,.012,0xf2c677);
     }
+    void armor(Armor armor,double walk){
+        int plate=0x7a94ae,trim=0xffbb57,edge=0xbde4ef;
+        if(armor.worn[0]!=0){
+            box(0,1.805,0,.282,.075,.262,plate);
+            box(0,1.696,0,.285,.04,.26,edge);
+            box(0,1.57,-.214,.275,.178,.069,plate);
+            for(int j=-1;j<=1;j+=2)box(.25*j,1.545,0,.037,.137,.251,plate);
+            part(0,1.712,.262,.048,.05,.009,armor.has(Armor.Perk.VISION)?0x35ffe7:trim,-1,0);
+        }
+        if(armor.worn[1]!=0){
+            box(0,1.05,0,.283,.29,.187,plate);
+            box(0,.81,0,.291,.038,.196,trim);
+            box(0,1.14,.19,.244,.045,.022,edge);
+            for(int j=-1;j<=1;j+=2){
+                box(.361*j,1.241,0,.129,.118,.168,edge);
+                box(.361*j,1.161,0,.133,.036,.171,trim);
+            }
+        }
+        for(int j=-1;j<=1;j+=2){
+            double leg=j*walk*.59;
+            if(armor.worn[2]!=0){
+                part(j*.132,.69-.25*cos(leg),-.25*sin(leg),.128,.238,.15,plate,0,leg);
+                part(j*.132,.69-.35*cos(leg),-.35*sin(leg),.13,.052,.16,edge,0,leg);
+            }
+            if(armor.worn[3]!=0){
+                part(j*.133,.69-.56*cos(leg),.034-.56*sin(leg),.132,.125,.189,0x45627a,0,leg);
+                part(j*.133,.69-.47*cos(leg),-.47*sin(leg),.135,.035,.175,trim,0,leg);
+            }
+        }
+    }
     void hand(Profile p,World w,double swing){
         double b=sin(w.stride)*w.gait;
         at(.416-.115*swing+.013*b,-.298+.098*swing+.012*b,.685+.12*swing,-.57);
@@ -114,6 +173,50 @@ final class Models {
         at(e.x,e.y,e.z,e.heading);flash=max(0,e.flash*2);
         int k=e.kind,ink=0x28212a,cream=0xffe6c2;
         double step=sin(e.walk),wag=sin(time*3+e.x);
+        if(k==World.SHOT){box(0,0,0,.098,.09,.1,0xb9c6c8);return;}
+        if(k==World.ZOMBIE){
+            int moss=0x84a455,rag=0x874530;
+            double lunge=e.wind*.19;
+            box(0,.95,0,.282,.33,.185,rag);
+            box(.09,1.07,.191,.12,.055,.012,0x463f33);
+            box(0,1.54,.07+lunge,.288,.29,.246,moss);
+            box(0,1.818,.07+lunge,.295,.058,.257,0x3d4732);
+            box(-.095,1.344,.324+lunge,.128,.057,.018,ink);
+            for(int j=-1;j<=1;j+=2){
+                box(j*.125,1.561,.314+lunge,.092,.075,.025,ink);
+                part(j*.122,1.551,.345+lunge,.042,.036,.015,e.wind>0?0xff4422:0xffb439,-1,0);
+                box(j*.149,.346,j*step*.12,.127,.337,.152,0x424055);
+                box(j*.149,.108,j*step*.12+.022,.138,.106,.185,0x3a3028);
+                double h=1.1+.08*j*step+lunge;
+                box(j*.367,h,.119,.104,.118,.258,rag);
+                box(j*.367,h,.496+lunge,.094,.101,.235+lunge,moss);
+                box(j*.367,h+.071,.716+lunge*2,.103,.046,.07,0xb2bc6e);
+            }
+            return;
+        }
+        if(k==World.GHOST){
+            int light=e.wind>0?0xffae86:0x9bfffa;
+            int shroud=e.wind>0?0xd869ab:0x5cbbc6;
+            box(0,.605,0,.34,.369,.24,0x4773a4);
+            part(0,.924,0,.373,.31,.289,shroud,-1,0);
+            part(0,1.234,0,.262,.066,.221,light,-1,0);
+            part(0,.895,.293,.277,.239,.018,0x182947,-1,0);
+            for(int j=-1;j<=1;j+=2){
+                part(j*.124,.928,.322,.048,.083,.014,light,-1,0);
+                part(j*(.41+e.wind*.17),.54+.09*wag,.22,.087,.195,.099,shroud,-1,j*.18);
+                part(j*.338,.99,.02,.054,.164,.254,light,-1,0);
+            }
+            for(int i=-2;i<=2;i++){
+                double y=.256+sin(time*4+i)*.083;
+                part(.138*i,y,-.09,.068,.173,.195,i%2==0?shroud:0x537ab2,-1,.3);
+            }
+            for(int i=0;i<5;i++){
+                double t=time*2+i*1.257;
+                double r=.58-.37*e.wind;
+                part(cos(t)*r,.66+.37*sin(t*2),sin(t)*r,.029,.038,.03,light,-1,0);
+            }
+            return;
+        }
         if(k==3||k==4){box(0,0,0,.04,.04,.29,0xff993d);return;}
         if(k==7){
             for(int i=0;i<8;i++)box(.06*sin(time*4+i),.099+.028*cos(i+time*5),.35-.10*i,.09,.085,.059,i%2==0?0xc66363:0xf39a84);

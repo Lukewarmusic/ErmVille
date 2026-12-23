@@ -14,10 +14,11 @@ public final class PcCheck {
         report.append(message).append(System.lineSeparator());
     }
     public static void main(String[] args) throws Exception {
+        boolean travel=Arrays.asList(args).contains("--travel");
         boolean stress=Arrays.asList(args).contains("--stress");
         boolean smoke = Arrays.asList(args).contains("--smoke");
         Files.createDirectories(Path.of("build"));
-        Path out = Path.of("build",smoke?"smoke.txt":stress?"stress.txt":"pc-check.txt");
+        Path out = Path.of("build",smoke?"smoke.txt":travel?"exploration.txt":stress?"stress.txt":"pc-check.txt");
         log(smoke?"Graphics validation only":"ErmVille desktop benchmark");
         log(System.getProperty("os.name")+" "+System.getProperty("os.arch")+" / Java "+Runtime.version());
         long window=0;
@@ -43,14 +44,23 @@ public final class PcCheck {
             var game=new ErmVille(window);
             log("Output "+game.ww+" x "+game.wh+" / requested VSync off / synchronized GPU completion");
             game.screen(Hud.PLAY);game.ui.debug=true;
+            if(travel)log("Exploration / seeded diagonal flight over generated terrain / 13 blocks per second");
             if(stress)log("Stress scene / 120 degree FOV / third person / creatures, drops and lamps");
             for(int pass=0;pass<2;pass++){
                 if(pass==1)game.renderer.cycle();
                 var r=game.renderer;
-                var w=game.world=new World(false);
+                var w=game.world=travel?new World(true,2269051):new World(false);
+                if(travel){
+                    w.y=61;w.yaw=-.84;w.pitch=-.76;w.frontier.prefetch();
+                    w.message("Terrain flight");game.ui.profile.third=true;
+                }
                 w.wildlife(.01);
                 if(stress){
                     game.ui.profile.third=true;game.ui.profile.fov=120;
+                    for(int slot=0;slot<4;slot++){w.armor.owned[slot]=7;w.armor.worn[slot]=1;}
+                    w.add(World.HAMMER,1);w.equip(World.HAMMER);
+                    w.entities.add(new World.Entity(World.ZOMBIE,63,26,74));
+                    w.entities.add(new World.Entity(World.GHOST,66,26.5,73));
                     for(int j=0;j<8;j++){
                         w.entities.add(new World.Entity(5+j%4,59+j,26,72-j%2));
                         w.set(59+j,26,70,j%2==0?24:37);
@@ -60,20 +70,32 @@ public final class PcCheck {
                 w.message(r.mode()+" graphics     Hardware test     Esc to stop");
                 var samples=new ArrayList<Double>();
                 double start=glfwGetTime(),last=start,interval=0;
-                int count=0;
+                int count=0,shifts=0;
+                double previousTime=0,slowestShift=0;
                 for(int i=0;;i++){
                     glfwPollEvents();
                     if(glfwWindowShouldClose(window)||game.key(GLFW_KEY_ESCAPE)){
                         log("Stopped early");return;
                     }
                     double t=smoke?i*.3:glfwGetTime()-start;
-                    w.yaw=-.68+.98*cos(t*1.15);w.pitch=-.16+.12*sin(t*1.15);
+                    long ox=w.frontier.ox,oz=w.frontier.oz;
+                    if(travel){
+                        double elapsed=smoke?1.1:Math.min(.25,t-previousTime);
+                        int steps=Math.max(1,(int)Math.ceil(elapsed*100));
+                        for(int k=0;k<steps;k++)w.move(elapsed/steps,0,1,false,false,true);
+                        previousTime=t;
+                    }else{
+                        w.yaw=-.68+.98*cos(t*1.15);w.pitch=-.16+.12*sin(t*1.15);
+                    }
                     if(stress){w.stride=t*9;w.gait=1;w.hour=8+14*t/20;}
                     game.target=w.aim();
                     game.draw(t);
                     glfwSwapBuffers(window);glFinish();
                     if(glGetError()!=GL_NO_ERROR)throw new IllegalStateException("OpenGL draw failed");
                     double now=glfwGetTime(),dt=now-last;last=now;
+                    if(ox!=w.frontier.ox||oz!=w.frontier.oz){
+                        shifts++;slowestShift=Math.max(slowestShift,dt*1000);
+                    }
                     if(!smoke){
                         interval+=dt;count++;
                         if(interval>=1){
@@ -83,6 +105,10 @@ public final class PcCheck {
                     }
                     if(!smoke&&t>=5)samples.add(dt*1000);
                     if(smoke?i>=2:t>=20)break;
+                }
+                if(travel){
+                    log(r.mode()+" window shifts "+shifts+" / end X "+w.worldX()+" Z "+w.worldZ());
+                    if(!smoke)log(String.format(Locale.ROOT,"Slowest frame during a shift %.2f ms",slowestShift));
                 }
                 if(smoke){log(r.mode()+" draw passed");continue;}
                 samples.sort(null);

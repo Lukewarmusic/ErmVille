@@ -6,6 +6,15 @@ import static java.lang.Math.*;
 
 final class World {
     static final int N=128,H=68,S=N*N;
+    // Item numbers 41..44 use their own models. Terrain atlas entries here are faces, never blocks.
+    static final int ROCK=41,SLING=42,BAT=43,HAMMER=44;
+    static final int ZOMBIE=10,GHOST=11,SHOT=12;
+    final Armor armor=new Armor();
+    final Random rolls=new Random();
+    boolean jumped,airJump,training,legacy;
+    double wardTimer,hitTime;
+    Entity lastHit;
+    int mitigation,spawnIndex;
     static final int[] CATALOG={1,2,3,4,15,61,57,58,59,60,62,63,5,7,9,6,8,10,27,11,26,38,17,12,13,14,16,55,37,24,18,19,20,21,22,23,25,39,40};
     static final int[][] RECIPES={
         // Product, count, station, then ingredient/count pairs. -1 accepts any trunk.
@@ -14,9 +23,14 @@ final class World {
         {31,1,16,3,3,46,2},{32,1,16,3,3,46,2},{33,1,16,3,1,46,2},
         {51,1,16,3,2,46,1},{55,1,16,3,8},{56,1,55,13,1,12,1},
         {34,1,16,56,3,46,2},{35,1,16,56,3,46,2},{36,1,16,56,1,46,2},
-        {49,1,16,46,3,47,3},{50,4,0,46,1,48,1,54,1},{53,3,0,52,1},{37,2,16,14,1,15,1}
+        {49,1,16,46,3,47,3},{50,4,0,46,1,48,1,54,1},{53,3,0,52,1},{37,2,16,14,1,15,1},
+        {ROCK,8,0,3,1},{SLING,1,16,46,3,47,1},{BAT,1,16,15,3,46,1},{HAMMER,1,16,3,5,46,2},
+        {Armor.HELM,1,16,56,3},{Armor.CHEST,1,16,56,5},{Armor.LEGS,1,16,56,4},{Armor.BOOTS,1,16,56,2}
     };
     final byte[] blocks;
+    final Frontier frontier;
+    long worldX(){return frontier.ox+(long)floor(x);}
+    long worldZ(){return frontier.oz+(long)floor(z);}
     final int[] inv=new int[64],bar=new int[7];
     int slot,hp=16,revision=1;
     final boolean creative;
@@ -27,10 +41,12 @@ final class World {
     static InputStream asset(String name) {
         return Objects.requireNonNull(World.class.getResourceAsStream("/"+name),name);
     }
-    World(boolean creative) throws IOException {
+    World(boolean creative) throws IOException {this(creative,new Random().nextLong());}
+    World(boolean creative,long seed) throws IOException {
         this.creative=fly=creative;
         try(var in=new GZIPInputStream(asset("grassland.gz"))){blocks=in.readAllBytes();}
         if(blocks.length!=S*H)throw new IOException("Invalid terrain");
+        frontier=new Frontier(blocks.clone(),seed);
         if(creative){
             for(int b:CATALOG)inv[b]=1;
             System.arraycopy(new int[]{0,1,15,57,58,37,4},0,bar,0,7);slot=1;
@@ -55,6 +71,7 @@ final class World {
     void set(int a,int b,int c,int t){
         if(!in(a,b,c)||b==0||raw(a,b,c)==t)return;
         blocks[idx(a,b,c)]=(byte)t;revision++;
+        frontier.record(a,b,c,t);
         queue(a,b,c);queue(a,b-1,c);queue(a,b+1,c);
         queue(a-1,b,c);queue(a+1,b,c);queue(a,b,c-1);queue(a,b,c+1);
     }
@@ -65,6 +82,9 @@ final class World {
             var it=flow.iterator();int p=it.next();it.remove();
             int a=p%N,b=p/S,c=p/N%N,v=blocks[p];
             if(v!=0&&v<64)continue;
+            if(a==0||a==N-1||c==0||c==N-1){
+                frontier.pending.add(new Frontier.Water(frontier.ox+a,b,frontier.oz+c));continue;
+            }
             int level=71;
             if(get(a,b+1,c)==11)level=64;
             else for(var off:SIDES){
@@ -98,6 +118,7 @@ final class World {
         for(var it=drops.iterator();it.hasNext();){
             Drop d=it.next();d.age+=dt;
             if(d.age>300){it.remove();continue;}
+            if(d.x<0||d.x>=N||d.z<0||d.z>=N)continue;
             boolean water=wet(d.x,d.y,d.z);
             d.vy=water?min(2.,d.vy+(12-5*d.vy)*dt):max(-20,d.vy-dt*19);
             double ny=d.y+d.vy*dt;
@@ -108,7 +129,7 @@ final class World {
                 d.vy=d.vy< -2?-d.vy*.23:0;
             }else d.y=ny;
             double dx=x-d.x,dy=y+.83-d.y,dz=z-d.z,r=dist(dx,dy,dz);
-            if(d.age<.55||r>1.65||!clear(d.x,d.y,d.z,dx,dy,dz))continue;
+            if(d.age<.55||r>(armor.has(Armor.Perk.MAGNET)?4:1.65)||!clear(d.x,d.y,d.z,dx,dy,dz))continue;
             if(r<.58){
                 add(d.id,d.amount);picked=d.id;pickedCount=d.amount;it.remove();
             }else{
@@ -126,8 +147,8 @@ final class World {
     static boolean solid(int b){return b>0&&b!=11&&!plant(b);}
     static boolean logBlock(int b){return b==5||b==7||b==9;}
     static boolean leaf(int b){return b==6||b==8||b==10||b==27;}
-    static boolean tool(int b){return b>=28&&b<=36||b==49||b==51;}
-    static boolean placeable(int b){return b>0&&!tool(b)&&(b<=40||b>=57||b==55);}
+    static boolean tool(int b){return b>=28&&b<=36||b==49||b==51||b>=SLING&&b<=HAMMER;}
+    static boolean placeable(int b){return b>0&&!tool(b)&&(b<=40||b>=57&&b<64||b==55);}
     int item(){return bar[slot];}
     int count(int b){return b<0?inv[5]+inv[7]+inv[9]:inv[b];}
     void add(int b,int n){
@@ -149,17 +170,29 @@ final class World {
         return false;
     }
     boolean can(int[] r){
-        if(creative||tool(r[0])&&inv[r[0]]>0||!near(r[2]))return false;
+        if(creative||Armor.piece(r[0])&&armor.complete(r[0])||tool(r[0])&&inv[r[0]]>0||!near(r[2]))return false;
         for(int i=3;i<r.length;i+=2)if(count(r[i])<r[i+1])return false;
         return true;
     }
     boolean craft(int[] r){
         if(!can(r))return false;
         for(int i=3;i<r.length;i+=2)add(r[i],-r[i+1]);
-        add(r[0],r[1]);equip(r[0]);return true;
+        if(Armor.piece(r[0])){
+            var perk=armor.forge(r[0],rolls);
+            message(Armor.NAMES[r[0]-64]+"   +   "+perk.label);
+            notice=4;
+        }else{
+            add(r[0],r[1]);
+            if(r[0]!=ROCK||item()!=SLING)equip(r[0]);
+        }
+        return true;
     }
     void home(){
-        x=64.5;z=78.5;vy=yaw=0;pitch=-.104;grounded=false;
+        if(frontier.ox!=0||frontier.oz!=0){
+            populated=false;entities.clear();echo=lastHit=null;
+            frontier.shift(this,0,0);
+        }
+        x=64.5;z=78.5;vy=yaw=0;pitch=-.104;grounded=airJump=jumped=false;
         y=H;while(y>1&&!solid(get((int)x,(int)y-1,(int)z)))y--;
         if(y<19){
             for(int r=1;r<48;r++)for(int i=-r;i<=r;i++)for(int k=-r;k<=r;k++){
@@ -178,7 +211,13 @@ final class World {
     }
     void move(double dt,int right,int fwd,boolean up,boolean down,boolean fast){
         swimming=!fly&&wet(x,y+.55,z);submerged=wet(x,y+1.62,z);
-        double speed=(fly?fast?13:7:swimming?fast?3.35:2.55:fast?6.3:4.55)*dt/max(1,hypot(right,fwd));
+        double speed=fly?(fast?13:7):swimming?(fast?3.35:2.55):(fast?6.3:4.55);
+        if(swimming&&armor.has(Armor.Perk.FINS))speed*=1.6;
+        if(fast&&!swimming&&!fly&&armor.has(Armor.Perk.DASH))speed*=1.25;
+        speed*=dt/max(1,hypot(right,fwd));
+        boolean press=up&&!jumped;
+        jumped=up;
+        if(swimming||fly)airJump=false;
         double dx=(cos(yaw)*right-sin(yaw)*fwd)*speed,dz=(-cos(yaw)*fwd-sin(yaw)*right)*speed;
         double ox=x,oz=z;
         if(!collision(x+dx,y,z))x+=dx;
@@ -191,15 +230,17 @@ final class World {
             double target=up?4.5:down?-4.2:submerged?.95:-.85;
             vy+=(target-vy)*(1-exp(-dt*6.8));
             if(up&&!submerged&&(abs(x-ox-dx)>.0001||abs(z-oz-dz)>.0001))vy=9.65;
-        }else if(grounded&&up)vy=9.65;
+        }else if(grounded&&up){vy=9.65;airJump=true;}
+        else if(press&&airJump&&armor.has(Armor.Perk.JUMP)){vy=9.65;airJump=false;}
         else vy=max(-45,vy-dt*(vy>0?36:43));
         grounded=false;
         if(!collision(x,y+vy*dt,z))y+=vy*dt;
         else{
-            if(vy<0){grounded=true;y=round(y);}
+            if(vy<0){grounded=true;airJump=false;y=round(y);}
             else y=floor(y+1.8+.5)-1.8;
             vy=0;
         }
+        frontier.follow(this);
     }
     record Hit(int a,int b,int c,int id,int nx,int ny,int nz,double d){}
     double dx(){return -sin(yaw)*cos(pitch);}
@@ -236,7 +277,7 @@ final class World {
         if(plant(b)||leaf(b))return .16;
         if(logBlock(b)||b==15||b==16)return type==1?.36/tier:1.02;
         if(b==1||b==2||b==4||b==38||b==26)return type==2?.16/tier:.42;
-        return .85/max(1,tier);
+        return .85/(type==0?max(1,tier):1)/(type==0&&armor.has(Armor.Perk.MINER)?1.35:1);
     }
     boolean mine(Hit h){
         if(h==null||h.b<=0||get(h.a,h.b,h.c)!=h.id||!requirement(h.id).isEmpty())return false;
@@ -264,44 +305,156 @@ final class World {
     static double dist(double x,double y,double z){return sqrt(x*x+y*y+z*z);}
     static class Entity {
         int kind,hp; double x,y,z,vx,vy,vz,timer,flash,heading;
-        Entity(int k,double x,double y,double z){kind=k;hp=k==1?6:8;this.x=x;this.y=y;this.z=z;timer=1.2;}
-        double walk;
-        double height(){return switch(kind){case 2,9->1.85;case 5->1.43;case 7->.25;case 8->.65;default->.82;};}
-        boolean enemy(){return kind==1||kind==2||kind==8;}
-        boolean targetable(){return hp>0&&(enemy()||kind>=5&&kind<=7);}
+        Entity(int k,double x,double y,double z){kind=k;hp=k==ZOMBIE?15:k==GHOST?9:k==1?6:8;this.x=x;this.y=y;this.z=z;timer=1.2;}
+        double walk,stun,wind;int power;
+        double height(){return switch(kind){case 2,9,ZOMBIE->1.85;case GHOST->1.27;case 5->1.43;case 7->.25;case 8->.65;default->.82;};}
+        boolean enemy(){return kind==ZOMBIE||kind==GHOST;}
+        boolean targetable(){return hp>0&&(enemy()||kind>=5&&kind<=8);}
     }
     final List<Entity> entities=new ArrayList<>();
     boolean night(){return hour%24>=18.6||hour%24<5.7;}
-    void shoot(double a,double b,double c,double vx,double vy,double vz,boolean player){
-        Entity q=new Entity(player?4:3,a,b,c);q.vx=vx;q.vy=vy;q.vz=vz;q.timer=3;entities.add(q);
-    }
     void strike(Entity m,int points){
-        m.flash=.2;m.timer=.65;m.hp-=points;
-        if(m.hp<=0){
-            if(m.kind==1||m.kind==8)drop(47,2,m.x,m.y+.35,m.z);
-            else if(m.kind==2){
-                drop(52,1,m.x,m.y+.5,m.z);drop(54,2,m.x+.19,m.y+.48,m.z);drop(50,3,m.x-.22,m.y+.5,m.z);
-            }else drop(m.kind==7?53:52,1,m.x,m.y+.25,m.z);
-        }
+        if(m.hp<=0)return;
+        m.flash=.2;m.hp-=points;
+        if(m.enemy()){lastHit=m;hitTime=1.9;}
+        if(m.hp>0)return;
+        if(m.kind==8||m.kind==GHOST)drop(47,2,m.x,m.y+.35,m.z);
+        else if(m.kind==ZOMBIE){
+            drop(52,1,m.x,m.y+.5,m.z);drop(54,2,m.x+.19,m.y+.48,m.z);drop(50,3,m.x-.22,m.y+.5,m.z);
+        }else drop(m.kind==7?53:52,1,m.x,m.y+.25,m.z);
+    }
+    void knock(Entity m,double force,double stun){
+        double range=max(.01,hypot(m.x-x,m.z-z));
+        m.vx=force*(m.x-x)/range;m.vz=force*(m.z-z)/range;
+        m.wind=0;m.stun=stun;
     }
     boolean fight(Hit hit){
         if(creative)return false;
         if(attack>0)return true;
-        if(item()==49){
-            if(inv[50]==0){message("No arrows");return true;}
-            shoot(x,y+1.62,z,dx()*24,dy()*24,dz()*24,true);add(50,-1);attack=.45;return true;
+        int id=item();
+        if(id==49||id==SLING){
+            boolean sling=id==SLING;
+            int ammo=sling?ROCK:50;
+            if(inv[ammo]==0){message(sling?"Craft rocks from stone":"No arrows");return true;}
+            Entity shot=new Entity(sling?SHOT:4,x,y+1.62,z);
+            double speed=sling?21:24;
+            shot.vx=dx()*speed;shot.vy=dy()*speed;shot.vz=dz()*speed;shot.heading=yaw+PI;
+            shot.power=(sling?4:5)+(armor.has(Armor.Perk.HUNTER)?2:0);
+            shot.timer=3;entities.add(shot);add(ammo,-1);
+            attack=(sling?.32:.45)*(armor.has(Armor.Perk.HASTE)?.7:1);
+            return true;
         }
-        double near=hit==null?3.8:min(hit.d+.2,3.8);Entity best=null;
+        double reach=id==HAMMER?3.1:id==BAT?4.1:3.8;
+        double near=hit==null?reach:min(hit.d+.2,reach);
+        Entity best=null;
         for(Entity m:entities)if(m.targetable()){
             double a=m.x-x,b=m.y+m.height()*.5-y-1.62,c=m.z-z,d=a*dx()+b*dy()+c*dz();
-            if(d>0&&d<near&&hypot(a-dx()*d,c-dz()*d)<.7&&abs(b-dy()*d)<m.height()*.64){near=d;best=m;}
+            if(d>0&&d<near&&hypot(a-dx()*d,c-dz()*d)<.64&&abs(b-dy()*d)<m.height()*.62
+                &&clear(x,y+1.62,z,a,b,c)){near=d;best=m;}
         }
-        if(best==null)return false;
-        strike(best,item()==51?5:item()==29||item()==32||item()==35?4:2);attack=.31;return true;
+        if(best==null){
+            if(id!=BAT&&id!=HAMMER)return false;
+            attack=id==HAMMER?.92:.46;return true;
+        }
+        int bonus=armor.has(Armor.Perk.POWER)?2:0;
+        if(id==HAMMER){
+            strike(best,9+bonus);knock(best,3,.55);
+            for(Entity m:entities)if(m!=best&&m.enemy()&&m.hp>0&&dist(m.x-best.x,m.y-best.y,m.z-best.z)<2.25
+                    &&clear(best.x,best.y+.8,best.z,m.x-best.x,m.y-best.y,m.z-best.z)){
+                strike(m,4+bonus);knock(m,3,.42);
+            }
+            attack=.92;
+        }else if(id==BAT){
+            strike(best,5+bonus);knock(best,15,.26);attack=.46;
+        }else{
+            strike(best,bonus+(id==51?5:id==29||id==32||id==35?4:2));attack=.31;
+        }
+        return true;
     }
-    void hurt(int n){
+    void hurt(Entity source,int n){
         if(damage>0||creative||peaceful)return;
-        damage=1;hp-=n;regen=7;
+        damage=1;
+        if(armor.has(Armor.Perk.WARD)&&wardTimer<=0){
+            wardTimer=12;message("Ward blocked a hit");return;
+        }
+        // Carry fractional protection forward so a single piece matters on small hits.
+        mitigation+=n*armor.protection();
+        hp-=n-mitigation/100;mitigation%=100;
+        regen=armor.has(Armor.Perk.MEND)?3.5:7;
+        if(source!=null&&armor.has(Armor.Perk.THORNS))strike(source,3);
+    }
+    void projectile(Entity m,double dt){
+        m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt;m.vy-=dt*(m.kind==SHOT?9:3.5);
+        if(m.timer<=0||solid(get((int)m.x,(int)m.y,(int)m.z))){m.hp=0;return;}
+        for(Entity t:entities)if(t.targetable()&&hypot(t.x-m.x,t.z-m.z)<.53&&m.y>t.y-.09&&m.y<t.y+t.height()+.09){
+            strike(t,m.power);m.hp=0;break;
+        }
+    }
+    void spawnEnemy(){
+        int kind=(spawnIndex%2==0)?ZOMBIE:GHOST;
+        for(int i=0;i<36;i++){
+            double angle=random()*PI*2,r=8+random()*4;
+            int a=(int)(x+sin(angle)*r),c=(int)(z+cos(angle)*r);
+            for(int off=0;off<=9;off++){
+                int b=(int)y+(off%2==0?off/2:-(off+1)/2);
+                if(b<=1||b>=H||!solid(get(a,b-1,c))||get(a,b,c)==11||collision(a+.5,b,c+.5))continue;
+                entities.add(new Entity(kind,a+.5,b,c+.5));spawnIndex++;return;
+            }
+        }
+    }
+    void pursue(Entity m,double dt,double a,double c,double d){
+        m.heading=atan2(a,c);
+        if(m.stun>0){
+            m.stun-=dt;
+            double nx=m.x+m.vx*dt,nz=m.z+m.vz*dt;
+            if(!collision(nx,m.y,nz)){m.x=nx;m.z=nz;}
+            m.vx*=exp(-5*dt);m.vz*=exp(-5*dt);return;
+        }
+        boolean ghost=m.kind==GHOST;
+        double range=ghost?1.95:1.62;
+        if(ghost){
+            // A wisp can pass through obstacles, but must emerge and charge in sight.
+            m.walk+=dt*3;
+            m.y+=clamp(y+.55+.16*sin(m.walk)-m.y,-2.6*dt,2.6*dt);
+        }else if(!collision(m.x,m.y-dt*7,m.z))m.y-=dt*7;
+        else m.y=round(m.y);
+        boolean visible=abs(m.y-y)<1.35&&!solid(get((int)m.x,(int)(m.y+.84),(int)m.z))&&clear(m.x,m.y+.84,m.z,a,y-m.y,c);
+        if(d>range-.43||!visible){
+            double step=dt*(ghost?2.15:1.63);
+            if(ghost){m.x+=a*step/d;m.z+=c*step/d;}
+            else{
+                // Try a straight step, a ledge, then glancing directions round corners.
+                for(double turn:TURNS){
+                    double nx=m.x+step*sin(m.heading+turn),nz=m.z+step*cos(m.heading+turn);
+                    if(collision(nx,m.y,nz)){
+                        if(collision(nx,m.y+1,nz)||collision(m.x,m.y+1,m.z))continue;
+                        m.y++;
+                    }
+                    m.x=nx;m.z=nz;m.walk+=step*5;break;
+                }
+            }
+        }
+        if(!visible||d>range){m.wind=0;return;}
+        if(m.timer>0)return;
+        m.wind+=dt/(ghost?.74:.38);
+        if(m.wind>=1){
+            hurt(m,ghost?3:4);m.wind=0;m.timer=ghost?1.9:1.35;
+            if(ghost)knock(m,10,.41);
+        }
+    }
+    static final double[] TURNS={0,.72,-.72,1.44,-1.44,1.91,-1.91};
+
+    static World training()throws IOException{
+        World w=new World(false);
+        w.training=true;w.populated=true;w.hour=22;w.spawnTime=16;
+        w.set(62,26,77,16);w.set(63,26,76,24);w.set(66,26,76,37);
+        w.add(BAT,1);w.add(HAMMER,1);w.add(SLING,1);w.add(ROCK,64);w.add(3,16);w.add(56,48);
+        w.equip(BAT);
+        w.entities.add(new Entity(ZOMBIE,63,26,71.5));
+        w.entities.add(new Entity(GHOST,66.5,26.6,70));
+        for(Entity m:w.entities)m.stun=3;
+        w.message("Practice   •   2 Bat    3 Hammer    4 Slingshot    E Armor    M Leave");w.notice=8;
+        return w;
     }
     boolean populated;
     Entity echo;
@@ -325,8 +478,15 @@ final class World {
     }
     void populate(){
         populated=true;
+        if(frontier.ox!=0||frontier.oz!=0){
+            for(int i=0;i<8;i++){
+                double a=i*PI/4;
+                herd(5+i%4,(int)(x+cos(a)*14),(int)(z+sin(a)*14));
+            }
+            return;
+        }
         herd(0,65,73);herd(5,60,71);herd(6,67,75);herd(7,63,75);
-        herd(5,78,59);herd(6,47,63);herd(7,73,84);
+        herd(5,78,59);herd(6,47,63);herd(7,73,84);herd(8,58,65);
     }
     // One draw per entry. Prefer sheltered spaces outside the initial line of sight.
     void encounter(int roll){
@@ -355,48 +515,38 @@ final class World {
     void wildlife(double dt){
         if((flowTimer-=dt)<=0){flowStep();flowTimer=.14;}
         updateDrops(dt);haunt(dt);
-        attack-=dt;notice-=dt;damage-=dt;regen-=dt;
-        if(hp<16&&regen<=0){hp++;regen=3;}
+        attack-=dt;notice-=dt;damage-=dt;regen-=dt;wardTimer-=dt;hitTime-=dt;
+        if(hp<16&&regen<=0){hp++;regen=armor.has(Armor.Perk.MEND)?1.5:3;}
         if(!populated)populate();
         boolean hostile=!creative&&!peaceful&&(night()||y<21);
-        if(hostile&&(spawnTime-=dt)<0&&entities.size()<14){
-            for(int i=0;i<30;i++){
-                double angle=random()*PI*2;
-                int a=(int)(x+sin(angle)*10),c=(int)(z+cos(angle)*10),b=(int)y+4;
-                while(b>y-5&&!solid(get(a,b-1,c)))b--;
-                if(b>y-5&&b>1&&get(a,b,c)!=11&&!collision(a+.5,b,c+.5)){
-                    entities.add(new Entity(switch(entities.size()%3){case 1->8;case 2->1;default->2;},a+.5,b,c+.5));break;
-                }
-            }spawnTime=4.6;
+        if(hostile&&(spawnTime-=dt)<=0){
+            if(entities.stream().filter(Entity::enemy).count()<5)spawnEnemy();
+            spawnTime=5.4;
         }
         int n=entities.size();
         for(int i=0;i<n;i++){
-            Entity m=entities.get(i);m.timer-=dt;m.flash-=dt;
+            Entity m=entities.get(i);
+            if(m.hp<=0)continue;
+            m.timer-=dt;m.flash-=dt;
             double a=x-m.x,c=z-m.z,d=max(.01,hypot(a,c));
-            if(m.kind==3||m.kind==4){
-                m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt;m.vy-=dt*(m.kind==4?3.5:.35);
-                if(m.timer<=0||solid(get((int)m.x,(int)m.y,(int)m.z))){m.hp=0;continue;}
-                if(m.kind==3&&d<.45&&m.y>y&&m.y<y+1.8){hurt(3);m.hp=0;}
-                if(m.kind==4)for(Entity t:entities)if(t.targetable()&&hypot(t.x-m.x,t.z-m.z)<.58&&m.y>t.y-.09&&m.y<t.y+t.height()+.09){strike(t,5);m.hp=0;break;}
-                continue;
+            if(m.kind==SHOT||m.kind==4){projectile(m,dt);continue;}
+            if(m.enemy()){
+                if(!hostile||d>32){if(lastHit==m)lastHit=null;m.hp=0;continue;}
+                pursue(m,dt,a,c,d);continue;
             }
-            if(m.enemy()&&(!hostile||d>30)){m.hp=0;continue;}
-            if(!m.enemy()){if(m.timer<0){m.heading=random()*PI*2;m.timer=6+random()*5;}a=sin(m.heading);c=cos(m.heading);d=1;}
-            else m.heading=atan2(a,c);
-            if(!m.enemy()?m.timer>4&&m.timer<7:d>(m.kind==2?7:1.05)){
-                double speed=dt*(m.kind==7?.32:m.kind==8?2.65:m.kind==1?1.74:m.enemy()?1.05:.71)/d;
-                double nx=m.x+speed*a,nz=m.z+speed*c;
-                if(!m.enemy()&&(wet(nx,m.y-.2,nz)||wet(nx,m.y-1.2,nz))){m.heading+=PI;m.timer=2;}
-                else if(!collision(nx,m.y,nz)){m.x=nx;m.z=nz;m.walk+=speed*d*5;}
+            if(m.timer<0){m.heading=random()*PI*2;m.timer=6+random()*5;}
+            if(m.timer>4&&m.timer<7){
+                double speed=dt*(m.kind==7?.32:.71);
+                double nx=m.x+speed*sin(m.heading),nz=m.z+speed*cos(m.heading);
+                if(wet(nx,m.y-.2,nz)||wet(nx,m.y-1.2,nz)){m.heading+=PI;m.timer=2;}
+                else if(!collision(nx,m.y,nz)){m.x=nx;m.z=nz;m.walk+=speed*5;}
                 else if(!collision(nx,m.y+1,nz)){m.x=nx;m.y++;m.z=nz;}
             }
             if(wet(m.x,m.y+.45,m.z)&&!collision(m.x,m.y+dt*2,m.z))m.y+=dt*2;
             else if(!collision(m.x,m.y-dt*6,m.z))m.y-=dt*6;else m.y=round(m.y);
-            if(m.timer<=0&&(m.kind==1||m.kind==8)&&d<1.5&&abs(m.y-y)<1.4){hurt(2);m.timer=1.6;}
-            if(m.timer<=0&&m.kind==2&&d<14){shoot(m.x,m.y+1.32,m.z,8*a/d,8*(y-m.y-.35)/d+.022*d,8*c/d,false);m.timer=2.8;}
         }
         entities.removeIf(m->m.hp<=0);
-        if(hp<=0){home();hp=16;spawnTime=9;entities.clear();populated=false;message("Back home. Inventory kept.");}
+        if(hp<=0){home();hp=16;spawnTime=9;entities.clear();lastHit=null;populated=training;message("Back home. Inventory kept.");}
     }
     void save(Path path)throws IOException{
         Files.createDirectories(path.getParent());
@@ -405,7 +555,7 @@ final class World {
             out.writeInt(0x45564c31);out.writeBoolean(creative);out.writeBoolean(fly);out.writeBoolean(peaceful);
             for(double v:new double[]{x,y,z,yaw,pitch,hour})out.writeDouble(v);
             out.writeInt(slot);out.writeInt(hp);
-            for(int n:inv)out.writeInt(n);for(int b:bar)out.writeInt(b);out.write(blocks);
+            for(int n:inv)out.writeInt(n);for(int b:bar)out.writeInt(b);out.write(frontier.island);
             out.writeInt(drops.size());
             for(Drop d:drops){
                 out.writeByte(d.id);out.writeInt(d.amount);
@@ -413,20 +563,29 @@ final class World {
             }
             out.writeInt(flow.size());
             for(int p:flow)out.writeInt(p);
+            armor.write(out);
+            out.writeInt(mitigation);out.writeDouble(max(0,wardTimer));
+            frontier.write(out);
+        }
+        if(legacy&&Files.exists(path)){
+            Path backup=path.resolveSibling(path.getFileName()+".pre-armor");
+            if(!Files.exists(backup))Files.copy(path,backup);
+            legacy=false;
         }
         try{Files.move(tmp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
         catch(AtomicMoveNotSupportedException e){Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING);}
     }
     static World load(Path path,boolean creative)throws IOException{
         World w=new World(creative);if(!Files.exists(path))return w;
-        try(var in=new DataInputStream(new GZIPInputStream(Files.newInputStream(path)))){
+        try(var in=new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(path))))){
             if(in.readInt()!=0x45564c31||in.readBoolean()!=creative)throw new IOException("Invalid save "+path);
             w.fly=in.readBoolean();w.peaceful=in.readBoolean();
             w.x=in.readDouble();w.y=in.readDouble();w.z=in.readDouble();w.yaw=in.readDouble();w.pitch=in.readDouble();w.hour=in.readDouble();
             w.slot=in.readInt();w.hp=in.readInt();
             for(int i=0;i<64;i++)w.inv[i]=in.readInt();for(int i=0;i<7;i++)w.bar[i]=in.readInt();
-            in.readFully(w.blocks);
+            in.readFully(w.frontier.island);
             // Original worlds end after the terrain array.
+            w.legacy=true;
             int first=in.read();
             if(first!=-1){
                 int n=(first<<24)|(in.readUnsignedByte()<<16)|in.readUnsignedShort();
@@ -443,9 +602,19 @@ final class World {
                     int p=in.readInt();if(p<0||p>=S*H)throw new IOException("Invalid flow");
                     w.flow.add(p);
                 }
-                if(in.read()!=-1)throw new IOException("Unexpected data");
+                in.mark(1);
+                if(in.read()!=-1){
+                    in.reset();w.armor.read(in);
+                    w.mitigation=in.readInt();w.wardTimer=in.readDouble();
+                    if(w.mitigation<0||w.mitigation>=100||!(w.wardTimer>=0&&w.wardTimer<=12))
+                        throw new IOException("Invalid armor data");
+                    w.frontier.read(in);
+                    if(in.read()!=-1)throw new IOException("Unexpected end of world data");
+                    w.legacy=false;
+                }
             }
         }
+        w.frontier.fill(w);
         return w;
     }
 }

@@ -12,7 +12,7 @@ final class Hud {
     static final int PLAY=0,TITLE=1,PAUSE=2,BAG=3,CREATE=4;
     static final int SURVIVAL=1,CREATIVE=2,RESUME=3,SWITCH=4,QUIT=5,QUALITY=6,PEACE=7,HOME=8,
                      EDIT=9,ACCEPT=10,CANCEL=11,HAIR=12,FOV=13,VIEW=14,MAKE=15,
-                     FILTER=16,EQUIP=100,CRAFT=200,SWATCH=300;
+                     FILTER=16,GEAR=17,PRACTICE=18,PERK=40,EQUIP=100,CRAFT=200,SWATCH=300;
     static final int INK=0x131e24,PAPER=0xfff4d2,MINT=0xbbe283,GOLD=0xffcf71,MUTED=0xb4c4bb;
     final BufferedImage sheet;
     final String[] names;
@@ -20,12 +20,14 @@ final class Hud {
     BufferedImage img;
     Graphics2D g;
     int width,cx,mx,my,recipe,screen=TITLE,hover,lastHash;
-    boolean debug,ready;
+    boolean debug,ready,gear;
     Profile profile=new Profile();
     Hud()throws IOException{
         try(var in=World.asset("items.png")){sheet=ImageIO.read(in);}
-        try(var in=World.asset("names.txt")){names=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split("\\R");}
+        try(var in=World.asset("names.txt")){names=Arrays.copyOf(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split("\\R"),68);}
         names[0]="Hand";
+        names[41]="Rock";names[42]="Slingshot";names[43]="Baseball bat";names[44]="Hammer";
+        System.arraycopy(Armor.NAMES,0,names,64,4);
     }
     void box(int x,int y,int w,int h,int rgb){g.setColor(new Color(rgb));g.fillRect(x,y,w,h);}
     void veil(int x,int y,int w,int h,int alpha){g.setColor(new Color(10,20,27,alpha));g.fillRect(x,y,w,h);}
@@ -36,6 +38,7 @@ final class Hud {
         g.setColor(new Color(color));g.drawString(s,x,y);
     }
     void icon(int i,int x,int y,int size){
+        if(GearArt.ICONS[i]!=null){g.drawImage(GearArt.ICONS[i],x,y,size,size,null);return;}
         int u=i%8*64,v=i/8*64;
         g.drawImage(sheet,x,y,x+size,y+size,u,v,u+64,v+64,null);
     }
@@ -82,8 +85,9 @@ final class Hud {
         option(SURVIVAL,x,305,350,"Survival",28);
         option(CREATIVE,x,369,350,"Creative",63);
         option(EDIT,x,433,350,profile.created?"Edit character":"Create character",19);
-        option(QUIT,x,497,350,"Exit",38);
-        text("WASD   Move      E   Inventory      F11   Fullscreen",x,652,16,PAPER,false);
+        option(PRACTICE,x,497,350,"Combat practice",World.HAMMER);
+        option(QUIT,x,561,350,"Exit",38);
+        text("Shift   Sprint      E   Inventory      F11   Fullscreen",x,652,16,PAPER,false);
     }
     void pause(World w,Renderer r){
         veil(0,0,width,720,138);int x=cx-195;
@@ -100,8 +104,8 @@ final class Hud {
         box(x+at,347,20,23,hit?PAPER:GOLD);
         option(EDIT,x,389,390,"Edit character",19);
         option(w.creative?HOME:PEACE,x,452,390,w.creative?"Return to spawn":"Peaceful    "+(w.peaceful?"On":"Off"),1);
-        option(SWITCH,x,515,390,"Save and change world",16);
-        option(QUIT,x,578,390,"Save and exit",15);
+        option(SWITCH,x,515,390,w.training?"Leave practice":"Save and change world",16);
+        option(QUIT,x,578,390,w.training?"Exit":"Save and exit",15);
         text("E   Inventory     F3   Stats     F11   Fullscreen",cx,660,15,MUTED,true);
     }
     void slider(){profile.fov=60+clamp((int)round((mx-cx+185)*60./370),0,60);}
@@ -132,13 +136,46 @@ final class Hud {
         option(CANCEL,x+36,564,322,"Cancel",-1);
         option(ACCEPT,a,564,433,profile.created?"Save changes":"Save character",-1);
     }
+    void equipment(World w,int x){
+        Armor gear=w.armor;
+        text(gear.protection()+"% damage reduction",x+214,124,16,MINT,true);
+        String tip="Craft again to unlock a different upgrade.";
+        for(int slot=0;slot<4;slot++){
+            int top=141+slot*96,base=x+25;
+            box(base,top,377,90,0x17272e);
+            icon(64+slot,base+5,top+14,50);
+            text(Armor.NAMES[slot],base+62,top+23,16,PAPER,false);
+            int worn=gear.worn[slot];
+            text(worn==0?"Unequipped":Armor.perk(slot,worn).label,base+233,top+23,15,worn==0?MUTED:MINT,false);
+            for(int v=1;v<=3;v++){
+                int bx=base+60+(v-1)*104;
+                boolean owned=gear.unlocked(slot,v),active=worn==v;
+                var perk=Armor.perk(slot,v);
+                boolean over=button(bx,top+35,100,43,PERK+slot*3+v-1);
+                if(over)tip=perk.tip;
+                box(bx,top+35,100,43,over?PAPER:active?MINT:owned?0x728a89:0x35494d);
+                box(bx+2,top+37,96,39,active?0x34543f:INK);
+                text(perk.label,bx+50,top+54,12,owned?PAPER:MUTED,true);
+                text(active?"ON":owned?"EQUIP":"LOCKED",bx+50,top+70,10,active?MINT:owned?GOLD:0x84989a,true);
+            }
+        }
+        text(tip,x+214,549,15,GOLD,true);
+        text("Click to equip or remove    E   Close",x+214,583,15,MUTED,true);
+    }
     void inventory(World w){
         veil(0,0,width,720,126);int x=cx-464;
         panel(x,28,928,586);
-        text(w.creative?"Creative palette":"Backpack",x+26,78,26,PAPER,false);
-        int cols=w.creative?10:7,step=w.creative?88:54,n=0;
+        text(w.creative?"Creative palette":gear?"Armor":"Backpack",x+26,78,26,PAPER,false);
+        if(!w.creative){
+            boolean over=button(x+215,50,186,39,GEAR);
+            box(x+215,50,186,39,over?0x486753:INK);
+            text(gear?"Backpack":"Armor   "+w.armor.protection()+"%",x+308,76,16,MINT,true);
+        }
+        if(gear&&!w.creative)equipment(w,x);
+        else{
+        int cols=w.creative?10:8,step=w.creative?88:47,n=0;
         int[] ids=w.creative?World.CATALOG:java.util.stream.IntStream.range(1,64).filter(i->w.inv[i]>0).toArray();
-        if(!w.creative)for(int j=0;j<56;j++)box(x+26+j%7*step,108+j/7*step,49,49,0x1c2b32);
+        if(!w.creative)for(int j=0;j<64;j++)box(x+26+j%8*step,108+j/8*step,42,42,0x1c2b32);
         for(int id:ids){
             int a=x+26+n%cols*step,b=108+n/cols*step,s=step-5;n++;
             boolean over=button(a,b,s,s,EQUIP+id);
@@ -147,8 +184,9 @@ final class Hud {
             icon(id,a+5,b+5,s-10);
             if(!w.creative&&w.inv[id]>1)text(""+w.inv[id],a+s-16,b+s-4,14,PAPER,true);
         }
+        }
         if(!w.creative){
-            if(n==0){
+            if(!gear&&Arrays.stream(w.inv).sum()==0){
                 text("Break a tree, then walk over",x+211,292,17,MUTED,true);
                 text("the logs to pick them up.",x+211,317,17,MUTED,true);
             }
@@ -164,35 +202,39 @@ final class Hud {
             for(int i=0;i<World.RECIPES.length;i++){
                 int[] r=World.RECIPES[i];boolean can=w.can(r);
                 if(ready&&!can)continue;
-                int left=a+(pos%7)*66,top=108+(pos/7)*66;pos++;
-                boolean hover=button(left,top,61,61,CRAFT+i);
-                box(left,top,61,61,recipe==i?GOLD:hover?PAPER:can?MINT:0x43575d);
-                box(left+3,top+3,55,55,can?0x385943:INK);
-                icon(r[0],left+7,top+7,47);
+                int left=a+(pos%7)*66,top=100+(pos/7)*58;pos++;
+                boolean hover=button(left,top,61,55,CRAFT+i);
+                box(left,top,61,55,recipe==i?GOLD:hover?PAPER:can?MINT:0x43575d);
+                box(left+3,top+3,55,49,can?0x385943:INK);
+                icon(r[0],left+9,top+6,43);
                 if(can)box(left+48,top+5,8,8,MINT);
             }
             if(pos==0)text("Gather materials to unlock recipes.",a+230,209,17,MUTED,true);
             int i=hover>=CRAFT&&hover<SWATCH?hover-CRAFT:recipe;
             int[] r=World.RECIPES[i];
-            box(a,318,458,182,0x19282e);
-            icon(r[0],a+11,329,55);
-            text(names[r[0]]+(r[1]>1?"  × "+r[1]:""),a+80,350,21,PAPER,false);
-            text(r[2]==0?"By hand":names[r[2]]+(w.near(r[2])?" nearby":" required"),a+80,375,16,w.near(r[2])?MINT:GOLD,false);
-            text("HAVE / NEED",a+382,375,13,MUTED,true);
+            box(a,339,458,171,0x19282e);
+            icon(r[0],a+11,343,51);
+            text(names[r[0]]+(r[1]>1?"  × "+r[1]:""),a+80,362,20,PAPER,false);
+            text(r[2]==0?"By hand":names[r[2]]+(w.near(r[2])?" nearby":" required"),a+80,386,16,w.near(r[2])?MINT:GOLD,false);
+            text("HAVE / NEED",a+382,386,13,MUTED,true);
             for(int j=3;j<r.length;j+=2){
-                int y=389+(j-3)*17,have=w.count(r[j]);
+                int y=400+(j-3)*17,have=w.count(r[j]);
                 icon(r[j]<0?5:r[j],a+18,y,31);
                 text(r[j]<0?"Any log":names[r[j]],a+61,y+23,16,PAPER,false);
                 text(have+" / "+r[j+1],a+384,y+23,17,have>=r[j+1]?MINT:0xff9983,true);
             }
             boolean can=w.can(r);
+            boolean piece=Armor.piece(r[0]);
+            if(piece)text("Rolls a new upgrade and equips it.",a+18,486,16,GOLD,false);
             if(can)option(MAKE,a,520,458,"Craft  "+names[r[0]],-1);
             else{
                 box(a,520,458,54,0x38494f);
-                text(World.tool(r[0])&&w.inv[r[0]]>0?"Already owned":!w.near(r[2])?"Move closer to a "+names[r[2]].toLowerCase():"Missing materials",a+229,554,18,MUTED,true);
+                text(piece&&w.armor.complete(r[0])?"All three upgrades unlocked":World.tool(r[0])&&w.inv[r[0]]>0?"Already owned":!w.near(r[2])?"Move closer to a "+names[r[2]].toLowerCase():"Missing materials",a+229,554,18,MUTED,true);
             }
         }
+        if(gear&&!w.creative)return;
         int center=w.creative?cx:x+211;
+        if(!w.creative)text("Shift   Sprint     Ctrl   Dive     F5   View",center,508,15,MUTED,true);
         if(hover>=EQUIP&&hover<CRAFT)text(names[hover-EQUIP],center,557,18,GOLD,true);
         text(w.creative?"Click to equip     G   Flight     E   Close":"Click to equip     E   Close",center,587,16,MUTED,true);
     }
@@ -215,9 +257,10 @@ final class Hud {
     }
     BufferedImage draw(World w,Renderer r,int width,int fps,double progress,boolean swing){
         this.width=width;cx=width/2;
-        int hash=Objects.hash(width,screen,recipe,ready,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
+        boolean showHit=w.lastHit!=null&&w.hitTime>0;
+        int hash=Objects.hash(showHit?31*w.lastHit.kind+w.lastHit.hp:-1,w.hitTime>1.77,width,screen,recipe,ready,gear,w.armor.revision,w.training,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
             w.notice>0?w.note:"",Arrays.hashCode(w.inv),Arrays.hashCode(w.bar),r.preset,debug?fps:-1,
-            debug?(int)w.x:0,debug?(int)w.y:0,debug?(int)w.z:0,(int)(progress*12),swing);
+            debug?w.worldX():0,debug?(int)w.y:0,debug?w.worldZ():0,(int)(progress*12),swing);
         if(img!=null&&lastHash==hash)return null;
         lastHash=hash;buttons.clear();hover=-1;
         if(img==null||img.getWidth()!=width)img=new BufferedImage(width,720,BufferedImage.TYPE_INT_ARGB);
@@ -227,20 +270,54 @@ final class Hud {
         if(screen==TITLE)title();
         if(screen==CREATE)creator();
         if(screen==PAUSE)pause(w,r);
-        if(screen==BAG){inventory(w);bar(w);}
+        if(screen==BAG){
+            inventory(w);bar(w);
+            if(w.notice>0&&w.note.contains("   +   ")){
+                veil(cx-205,604,410,30,243);text(w.note,cx,625,16,MINT,true);
+            }
+        }
         if(screen==PLAY){
             if(w.damage>.72){g.setColor(new Color(255,45,30,70));g.fillRect(0,0,width,720);}
             if(w.creative||w.peaceful){
                 veil(18,18,217,36,157);
                 text(w.fly?"Flying    G to land":w.creative?"Creative    G to fly":"Peaceful",31,42,17,PAPER,false);
             }else hearts(w.hp);
+            if(!w.creative){
+                int armor=w.armor.protection();
+                if(armor>0){
+                    veil(20,debug?156:58,135,32,161);
+                    icon(Armor.CHEST,25,debug?158:60,27);
+                    text(armor+"% guard",60,debug?178:80,15,MINT,false);
+                }
+                if(w.training)text("PRACTICE    /    M to leave",width-154,40,16,GOLD,true);
+                if(w.item()==World.SLING||w.item()==49){
+                    int ammo=w.item()==49?50:World.ROCK;
+                    veil(cx+233,649,93,43,180);icon(ammo,cx+239,653,34);
+                    text(""+w.inv[ammo],cx+293,677,18,PAPER,true);
+                }
+            }
             if(debug){
-                veil(18,63,340,62,171);
+                veil(18,63,389,85,171);
                 text(fps+" FPS    "+r.mode()+"   "+r.rw+" × "+r.rh+"   Q"+r.quality,30,88,17,MINT,false);
-                text("X "+(int)w.x+"     Y "+(int)w.y+"     Z "+(int)w.z,30,112,16,PAPER,false);
+                text("X "+w.worldX()+"     Y "+(int)w.y+"     Z "+w.worldZ(),30,112,16,PAPER,false);
+                long east=64-w.worldX(),south=78-w.worldZ();
+                String compass=(south==0?"":Math.abs(south)+(south>0?" S  ":" N  "))+
+                    (east==0?"":Math.abs(east)+(east>0?" E":" W"));
+                text(compass.isEmpty()?"At spawn":"To spawn    "+compass,30,135,15,GOLD,false);
             }
             veil(cx-2,349,5,23,123);veil(cx-11,358,23,5,123);
             box(cx-1,351,3,19,0xffffff);box(cx-9,359,19,3,0xffffff);
+            if(showHit){
+                boolean ghost=w.lastHit.kind==World.GHOST;
+                int health=Math.max(0,w.lastHit.hp),full=ghost?9:15;
+                int accent=ghost?0x81e7ed:0xffbc71;
+                veil(cx-99,23,198,48,176);
+                text((ghost?"Ghost":"Zombie")+(health==0?" down":""),cx,45,16,PAPER,true);
+                box(cx-84,54,168,6,INK);
+                box(cx-84,54,168*health/full,6,accent);
+                if(w.hitTime>1.77)for(int a:new int[]{-1,1})for(int b:new int[]{-1,1})
+                    for(int k=7;k<13;k++)box(cx+a*k,360+b*k,3,3,accent);
+            }
             if(progress>0){veil(cx-40,382,80,6,177);box(cx-39,383,(int)(78*progress),4,GOLD);}
             if(w.notice>0){
                 int len=(int)g.getFontMetrics(new Font(Font.SANS_SERIF,Font.BOLD,18)).getStringBounds(w.note,g).getWidth()+34;

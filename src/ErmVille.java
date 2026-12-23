@@ -11,6 +11,8 @@ public final class ErmVille {
     final long window;
     final Renderer renderer;
     final Hud ui;
+    final Sound audio=new Sound();
+    double walked;
     World world;
     World.Hit target;
     double progress,lastX,lastY,placeDelay,swing;
@@ -62,6 +64,10 @@ public final class ErmVille {
         glfwSetMouseButtonCallback(win,(handle,button,state,mods)->{
             if(ui.screen==Hud.PLAY){
                 if(button==GLFW_MOUSE_BUTTON_LEFT)mining=state==GLFW_PRESS;
+                if(button==GLFW_MOUSE_BUTTON_MIDDLE&&state==GLFW_PRESS&&world.creative){
+                    var h=world.aim();
+                    if(h!=null&&world.inv[h.id()]>0){world.equip(h.id());select(world.slot);}
+                }
                 if(button==GLFW_MOUSE_BUTTON_RIGHT){using=state==GLFW_PRESS;placeDelay=0;}
             }else if(button==GLFW_MOUSE_BUTTON_LEFT){
                 dragging=state==GLFW_PRESS&&ui.action()==Hud.FOV;
@@ -92,11 +98,12 @@ public final class ErmVille {
         }
     }
     void screen(int mode){
-        ui.screen=mode;ui.recipe=0;ui.ready=dragging=false;ui.buttons.clear();ui.lastHash=-1;
+        ui.screen=mode;ui.recipe=0;ui.gear=ui.ready=dragging=false;ui.buttons.clear();ui.lastHash=-1;
         mining=using=looking=false;target=null;progress=0;
         glfwSetInputMode(window,GLFW_CURSOR,mode==Hud.PLAY?GLFW_CURSOR_DISABLED:GLFW_CURSOR_NORMAL);
     }
     void keyDown(int k){
+        if(k==GLFW_KEY_F6){world.message(audio.toggle()?"Sound on":"Sound off");return;}
         if(k==GLFW_KEY_F11){toggleDisplay=true;return;}
         if(ui.screen==Hud.CREATE){
             if(k==GLFW_KEY_ESCAPE)pending=Hud.CANCEL;
@@ -125,7 +132,10 @@ public final class ErmVille {
         }
     }
     void action(int a)throws IOException{
+        if(a>=0&&a!=Hud.MAKE)audio.play(Sound.Cue.CLICK);
         switch(a){
+            case Hud.PRACTICE -> {world=World.training();active=null;screen(Hud.PLAY);}
+            case Hud.GEAR -> ui.gear=!ui.gear;
             case Hud.SURVIVAL,Hud.CREATIVE -> {
                 if(!ui.profile.created){openEditor(a);return;}
                 boolean creative=a==Hud.CREATIVE;
@@ -133,12 +143,13 @@ public final class ErmVille {
                 world=World.load(path,creative);active=path;
                 world.encounter(java.util.concurrent.ThreadLocalRandom.current().nextInt(100));
                 screen(Hud.PLAY);
+                world.frontier.prefetch();
                 world.message(creative?"E   Blocks     G   Flight     Space / Shift   Up / Down":"Hold left to break a log     E   Craft     Right click   Place");
                 world.notice=6;
             }
             case Hud.QUIT -> glfwSetWindowShouldClose(window,true);
             case Hud.SWITCH -> {
-                world.save(active);active=null;
+                if(active!=null)world.save(active);active=null;
                 world=new World(false);world.wildlife(.01);screen(Hud.TITLE);
             }
             case Hud.RESUME -> screen(Hud.PLAY);
@@ -156,11 +167,18 @@ public final class ErmVille {
             case Hud.FILTER -> {ui.ready=!ui.ready;if(ui.ready&&!world.can(World.RECIPES[ui.recipe]))scroll(1);}
             case Hud.MAKE -> {
                 int[] r=World.RECIPES[ui.recipe];
-                if(world.craft(r))world.message("Made "+ui.names[r[0]]);
+                if(world.craft(r)){
+                    audio.play(Sound.Cue.CRAFT);
+                    if(Armor.piece(r[0]))ui.gear=true;
+                    else world.message("Made "+ui.names[r[0]]);
+                }
                 if(ui.ready&&!world.can(r))scroll(1);
             }
             default -> {
-                if(a>=Hud.SWATCH){
+                if(a>=Hud.PERK&&a<Hud.PERK+12){
+                    int n=a-Hud.PERK;world.armor.toggle(n/3,1+n%3);
+                    world.notice=0;
+                }else if(a>=Hud.SWATCH){
                     int k=a-Hud.SWATCH;ui.profile.palette[k/10]=k%10;
                 }else if(a>=Hud.CRAFT)ui.recipe=a-Hud.CRAFT;
                 else if(a>=Hud.EQUIP){
@@ -174,10 +192,27 @@ public final class ErmVille {
     void tick(double dt){
         var w=world;
         int right=axis(GLFW_KEY_D,GLFW_KEY_A),ahead=axis(GLFW_KEY_W,GLFW_KEY_S);
-        boolean up=key(GLFW_KEY_SPACE),down=key(GLFW_KEY_LEFT_SHIFT),run=key(GLFW_KEY_LEFT_CONTROL);
+        boolean up=key(GLFW_KEY_SPACE),shift=key(GLFW_KEY_LEFT_SHIFT)||key(GLFW_KEY_RIGHT_SHIFT);
+        boolean ctrl=key(GLFW_KEY_LEFT_CONTROL)||key(GLFW_KEY_RIGHT_CONTROL);
+        boolean down=w.fly?shift:ctrl,run=w.fly?ctrl:shift;
+        double oldX=w.x,oldZ=w.z;int oldHP=w.hp;
+        long oldOriginX=w.frontier.ox,oldOriginZ=w.frontier.oz;
         int n=max(1,(int)ceil(dt*100));
         for(int i=0;i<n;i++){
             w.move(dt/n,right,ahead,up,down,run);w.wildlife(dt/n);w.hour+=dt/(42*n);
+        }
+        if(w.frontier.ox!=oldOriginX||w.frontier.oz!=oldOriginZ){
+            if(target!=null){
+                int sx=(int)(oldOriginX-w.frontier.ox),sz=(int)(oldOriginZ-w.frontier.oz);
+                target=new World.Hit(target.a()+sx,target.b(),target.c()+sz,target.id(),
+                                     target.nx()+sx,target.ny(),target.nz()+sz,target.d());
+            }
+            oldX+=oldOriginX-w.frontier.ox;oldZ+=oldOriginZ-w.frontier.oz;
+        }
+        if(w.hp<oldHP)audio.play(Sound.Cue.HIT);
+        if(w.grounded&&!w.fly){
+            walked+=hypot(w.x-oldX,w.z-oldZ);
+            if(walked>1.7){audio.play(Sound.Cue.STEP);walked=0;}
         }
         if(w.picked!=0){w.message("+"+w.pickedCount+"  "+ui.names[w.picked]);w.picked=0;}
         swing-=dt;placeDelay-=dt;
@@ -188,17 +223,24 @@ public final class ErmVille {
             if(!w.creative&&(h.id()==16||h.id()==55)&&!down){
                 screen(Hud.BAG);ui.recipe=h.id()==55?12:4;return;
             }
-            if(w.place(h)){swing=.11;progress=0;}
+            if(w.place(h)){audio.play(Sound.Cue.PLACE);swing=.11;progress=0;}
             placeDelay=.185;
         }
         if(!mining||using){progress=0;return;}
-        if(w.fight(h)){swing=w.attack-.19;progress=0;return;}
+        boolean ready=w.attack<=0;
+        if(w.fight(h)){
+            if(ready&&w.attack>0){
+                audio.play(w.item()==49||w.item()==World.SLING?Sound.Cue.ARROW:Sound.Cue.HIT);
+                swing=.18;
+            }
+            progress=0;return;
+        }
         if(h==null)return;
         String reason=w.requirement(h.id());
         if(!reason.isEmpty()){w.message(reason);progress=0;return;}
         progress+=dt/w.duration(h.id());
         if(progress>=1){
-            if(w.mine(h))swing=.16;
+            if(w.mine(h)){audio.breakBlock(h.id());swing=.16;}
             progress=0;
         }
     }
@@ -207,6 +249,7 @@ public final class ErmVille {
         renderer.render(world,ww,wh,time,target,progress,hud,ui,swing);
     }
     void loop()throws Exception{
+        audio.start();
         ui.profile=Profile.load(settings);
         double last=glfwGetTime(),since=last,saved=last;
         int frames=0;
@@ -239,7 +282,7 @@ public final class ErmVille {
         ui.cx=640;ui.mx=900;ui.slider();Checks.check(ui.profile.fov==120,"max FOV");
         ui.mx=0;ui.slider();Checks.check(ui.profile.fov==60,"min FOV");
         ui.profile.fov=96;
-        for(String s:List.of("title","creator","survival","drops","backpack","third","pause","creative","night","water","animals","echo","underwater")){
+        for(String s:List.of("title","creator","survival","drops","backpack","third","pause","creative","night","water","animals","echo","underwater","practice","gear","combat","vision","sling","bat","frontier","ridge","farwest")){
             if(s.equals("creator"))screen(Hud.CREATE);
             if(s.equals("survival"))screen(Hud.PLAY);
             if(s.equals("drops")){
@@ -267,6 +310,38 @@ public final class ErmVille {
                 world.echo=null;world.hour=12;
                 for(int i=-3;i<=3;i++)for(int j=0;j<=2;j++)for(int k=-3;k<=1;k++)world.set(64+i,26+j,78+k,11);
             }
+            if(s.equals("practice")){
+                action(Hud.PRACTICE);
+                Checks.check(active==null&&world.training,"practice is isolated");
+                ui.profile.third=false;world.notice=0;
+                world.entities.get(0).z=74.5;world.entities.get(1).z=74;world.entities.get(1).x=65.73;
+                world.equip(World.HAMMER);
+            }
+            if(s.equals("gear")){
+                screen(Hud.BAG);world.rolls.setSeed(57);
+                for(int i=24;i<28;i++){
+                    action(Hud.CRAFT+i);action(Hud.MAKE);
+                }
+                Checks.check(world.armor.protection()==40&&ui.gear,"equip by crafting");
+                ui.mx=ui.my=0;
+            }
+            if(s.equals("combat")){
+                screen(Hud.PLAY);ui.profile.third=true;world.notice=0;
+                world.armor.worn[0]=0;
+            }
+            if(s.equals("vision")){
+                world.armor.worn[0]=1;world.armor.owned[0]|=1;world.armor.revision++;
+            }
+            if(s.equals("sling")){ui.profile.third=false;world.equip(World.SLING);}
+            if(s.equals("bat"))world.equip(World.BAT);
+            if(s.equals("frontier")||s.equals("ridge")||s.equals("farwest")){
+                world=new World(true,2269051);
+                int i=s.equals("frontier")?1:s.equals("ridge")?3:-5;
+                world.frontier.shift(world,i*128,48*i);
+                world.x=64.5;world.z=64.5;world.y=45;world.pitch=-.52;world.yaw=.52;
+                ui.debug=true;ui.profile.third=false;
+                screen(Hud.PLAY);
+            }
             draw(2);Renderer.snapshot(ww,wh,dir.resolve(s+".png"));
             if(glGetError()!=GL_NO_ERROR)throw new IllegalStateException("Render failed in "+s);
             if(s.equals("backpack")){
@@ -290,6 +365,7 @@ public final class ErmVille {
     }
     public static void main(String[] args)throws Exception{
         System.setProperty("java.awt.headless","true");
+        if(args.length>0&&args[0].equals("--pc-check")){PcCheck.main(args);return;}
         boolean test=args.length>0&&args[0].equals("--test");
         if(args.length>0&&args[0].equals("--check")){Checks.main(new String[0]);return;}
         GLFWErrorCallback.createPrint(System.err).set();
@@ -299,8 +375,8 @@ public final class ErmVille {
             win=glfwCreateWindow(test?1280:1600,test?720:900,"ErmVille",0,0);
             if(win==0)throw new IllegalStateException("ErmVille requires OpenGL 3.3");
             if(!test)glfwMaximizeWindow(win);
-            glfwSetWindowSizeLimits(win,800,450,GLFW_DONT_CARE,GLFW_DONT_CARE);
-            glfwSetWindowAspectRatio(win,16,9);
+            if(!test)glfwSetWindowSizeLimits(win,800,450,GLFW_DONT_CARE,GLFW_DONT_CARE);
+            if(!test)glfwSetWindowAspectRatio(win,16,9);
             glfwMakeContextCurrent(win);glfwSwapInterval(1);GL.createCapabilities();
             System.out.println("ErmVille on "+glGetString(GL_RENDERER));
             var game=new ErmVille(win);

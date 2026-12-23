@@ -43,11 +43,11 @@ final class Checks {
         w.populate();
         for(int kind:new int[]{5,6,7})check(w.entities.stream().anyMatch(m->m.kind==kind),"wildlife "+kind);
         w.home();w.hour=23;
-        for(int i=0;i<3&&w.entities.size()==7;i++){w.spawnTime=0;w.wildlife(.01);}
+        for(int i=0;i<3;i++){w.spawnTime=0;w.wildlife(.01);}
         check(w.entities.stream().anyMatch(m->m.kind==8),"spider");
     }
     public static void main(String[] args)throws Exception{
-        physics();
+        physics(); CombatChecks.run(); TerrainChecks.run();
         World w=new World(false);
         check(!w.collision(w.x,w.y,w.z),"spawn");
         check(!w.fly&&w.hp==16,"survival");

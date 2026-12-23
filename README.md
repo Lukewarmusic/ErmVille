@@ -4,14 +4,16 @@ A desktop voxel sandbox with first-person and third-person cameras. Start in the
 
 ## Run the desktop test build
 
-Install a [64-bit JDK 21](https://adoptium.net/) or newer. Windows and Linux builds target x64. macOS supports Intel and Apple Silicon. The renderer requires OpenGL 3.3.
+For the portable Windows build, extract the whole ZIP and double-click **Play ErmVille.bat**. The included Java runtime works offline.
+
+For a GitHub checkout, install a [64-bit JDK 21](https://adoptium.net/) or newer. Windows and Linux builds target x64. macOS supports Intel and Apple Silicon. The renderer requires OpenGL 3.3.
 
 * **Windows** — Double-click `Play ErmVille.bat` to play or `Test PC.bat` to benchmark.
 * **Bash** — Run `bash start.sh` to play or `bash start.sh --pc-check` to benchmark.
 
-Both Windows launchers look for a portable JDK in `lib\jdk` first, then check `JAVA_HOME` and the system path. To keep an older Java installation unchanged, extract the JDK so that `lib\jdk\bin\java.exe` exists. Run `.\Play ErmVille.bat` from Explorer or use `& '.\Play ErmVille.bat' --check` in PowerShell for the gameplay tests.
+The Windows launchers prefer the packaged runtime. For source builds, they look for a portable JDK in `lib\jdk` first, then check `JAVA_HOME` and the system path. To keep an older Java installation unchanged, extract the JDK so that `lib\jdk\bin\java.exe` exists. Run `.\Play ErmVille.bat` from Explorer or use `& '.\Play ErmVille.bat' --check` in PowerShell for the gameplay tests.
 
-The first run fetches six LWJGL libraries from Maven Central and verifies them against `libraries.properties`. Subsequent launches use the cache. The launch scripts compile the Java source automatically. Gradle is optional.
+The first source run fetches six LWJGL libraries from Maven Central and verifies them against `libraries.properties`. Subsequent launches use the cache. The launch scripts compile the Java source automatically. Gradle is optional.
 
 For a quick graphics check from PowerShell, run `& '.\Play ErmVille.bat' --test` to capture gameplay and menu screens in `build\screens`. Run `& '.\Play ErmVille.bat' --pc-check --smoke` to check both graphics presets. Windows uses a hidden window on the active desktop for these checks.
 
@@ -23,30 +25,70 @@ The test uses the primary display at up to 2560 × 1440. Each preset gets five s
 
 Run `& '.\Play ErmVille.bat' --pc-check --stress` for the third-person scene at a 120° horizontal FOV. It adds creatures, dropped items, and lights and sweeps from morning to night. Results go to `build/stress.txt`.
 
+**Test Exploration.bat** flies across generated terrain on both graphics presets and records frame times during chunk changes in `build/exploration.txt`. From Bash use `bash start.sh --pc-check --travel`.
+
+## Combat and exploration
+
+Start **Combat practice** from the title to try all three weapons. Select the bat with **2**, hammer with **3** or slingshot with **4**. You start beside a workbench with 48 iron bars. Press **E** to craft armor, then **M** to leave. Practice uses a temporary world and never saves to Survival or Creative.
+
+![A zombie and a ghost approaching the practice workbench](docs/practice.jpg)
+
+### Equipment
+
+Hold the left mouse button to attack. A hit briefly shows the enemy's remaining health. A missed bat or hammer swing won't dig up your house.
+
+| Recipe | Materials | Effect |
+| --- | --- | --- |
+| 8 rocks by hand | 1 stone | Slingshot ammunition |
+| Slingshot | 3 sticks, 1 silk | 4 damage per shot with a falling arc |
+| Baseball bat | 3 planks, 1 stick | 5 damage and strong knockback |
+| Hammer | 5 stone, 2 sticks | 9 damage, a stun and 4 splash damage to nearby enemies |
+
+At night or below Y 21, zombies pursue you on foot and ghosts float through obstacles. Dodge when a zombie reaches out or a ghost turns pink. Ghosts must come into view before striking. Ghosts and passive spiders drop silk. Zombies drop bones, feathers and arrows.
+
+### Armor
+
+Use a workbench and iron bars. Each craft equips one random upgrade you haven't unlocked for that slot. **E → Armor** shows the collection. Hover for details and click a variant to equip or remove it. Each worn piece absorbs 10% of incoming damage over time, up to 40% for a full set. Your previous rolls stay unlocked. After three crafts of one piece the recipe stops consuming materials.
+
+| Piece | Iron bars | Possible upgrades |
+| --- | ---: | --- |
+| Iron helm | 3 | Night vision, larger pickup radius, stronger projectiles |
+| Breastplate | 5 | Faster recovery, thorns, a shield every 12 seconds |
+| Greaves | 4 | Faster ranged attacks, heavier melee hits, faster mining |
+| Iron boots | 2 | Double jump, faster sprinting, faster swimming |
+
+With Double jump equipped, release Space after jumping and press it again in midair.
+
+### Beyond the grasslands
+
+Cross the water in any direction to leave the original island. The world continues with seeded hills, forests, beaches, snow, lakes, underground caves and ore deposits. **F3** shows absolute coordinates and directions home. In Creative, **Home** returns you to spawn.
+
+The simulation keeps an 8 × 8 window of 16-block chunks around you and prepares the next ring in the background. It saves the original island, terrain seed, distant block changes and pending water updates. Horizontal travel has no fixed map edge. Build height stays at 68 blocks. Fog limits the view to the loaded area. Loose drops still expire after five minutes. Distant creatures can despawn.
+
 ## Your character
 
 Choose a world to open the character editor on first play. Select skin, hair, eyes, jacket, trousers and hairstyle, then save. Open the editor again from the title or pause menu. Both modes share the appearance, camera preference and horizontal FOV in `~/.ermville/player.dat`.
 
 | Control | Action |
 | --- | --- |
-| WASD, mouse, Ctrl | Move, look and run |
-| Space, Shift | Jump or swim up, dive down |
+| WASD, mouse, Shift | Move, look and sprint without a stamina limit |
+| Space, Ctrl | Jump or swim up, dive down |
 | Left mouse, right mouse | Hold to mine or attack, place or use a station |
 | E, 1–7, wheel | Open the bag, select a slot, cycle items or recipes |
 | F5 | Switch between the 3D hand and over-the-shoulder view |
 | Escape | Pause, adjust the 60°–120° field of view or edit the character |
-| F3, F4, F11 | Show stats, cycle graphics presets, toggle fullscreen |
+| F3, F4, F6, F11 | Coordinates and stats, graphics presets, sound, fullscreen |
 | M, G | Save and change worlds, toggle flight in Creative |
 
 ## Starting out
 
 In Survival, break three logs and walk over the drops. Loose items bounce, float, attract within reach and expire after five minutes of play. Press E and select a recipe to compare quantities and station requirements. Use **Ready to make** to filter the list. Turn logs into planks, craft sticks and a workbench, then place the workbench and craft a wood pickaxe nearby.
 
-Follow the trail into the hillside. Look for cows, pigs and worms on the grasslands. Watch for spiders after dark or underground. Each world entry has a 1-in-100 chance of a brief encounter with a white-eyed double if a nearby hiding place is available.
+Follow the trail into the hillside. Look for cows, pigs and worms on the grasslands. Watch for zombies and ghosts after dark or underground. Each world entry has a 1-in-100 chance of a brief encounter with a white-eyed double if a nearby hiding place is available.
 
-Creative gives unlimited blocks. Use Space and Shift to climb and descend in flight. Water flows down into openings and spreads over solid surfaces. Hold Space while moving towards a bank to climb out.
+Creative gives unlimited blocks. Use Space and Shift to climb and descend in flight. Hold Ctrl for fast flight. Middle-click a block to copy it. Water flows down into openings and spreads over solid surfaces. Hold Space while moving towards a bank to climb out.
 
-Each mode saves separately under `~/.ermville`. Existing desktop worlds load automatically. This version adds loose items and pending water updates to world files. Back up old saves before switching versions, since older builds cannot read the extended format.
+Each mode saves separately under `~/.ermville`. Existing desktop worlds load automatically. On first save after migration, the game keeps the old file with a `.pre-armor` suffix if a backup does not already exist. Older game versions cannot read upgraded saves. Keep an independent copy of important worlds before upgrading.
 
 <details>
 <summary>Local real estate</summary>
@@ -61,7 +103,7 @@ The renderer traces rays directly through the voxel grid in GLSL. This is a prog
 
 ## Assets
 
-The grassland, artwork and game code come from the original project. The map is a gzipped 128 × 68 × 128 byte array, indexed by x + 128z + 16384y. The texture and item sheets use eight columns indexed by block ID. Third-party license notices are included in assets.
+The grassland, artwork and game code come from the original project. The starting island is a gzipped 128 × 68 × 128 byte array, indexed by x + 128z + 16384y. The texture and item sheets use eight columns indexed by block ID. Third-party license notices are included in assets.
 
 
 ## Troubleshooting

@@ -108,7 +108,7 @@ final class Renderer {
         }
         int count=0;
         for(var e:w.entities){
-            if(e.kind==3||e.kind==4)continue;
+            if(e.kind==3||e.kind==4||e.kind==World.SHOT)continue;
             glUniform4f(u("feet["+count+"]"),(float)e.x,(float)e.y,(float)e.z,(float)e.height());
             if(++count==15)break;
         }
@@ -177,6 +177,7 @@ final class Renderer {
         glUseProgram(scene);
         if(hit==null)glUniform3f(u("marked"),-10,-10,-10);
         else glUniform3f(u("marked"),hit.a(),hit.b(),hit.c());
+        glUniform2f(u("origin"),(float)(w.frontier.ox&4095),(float)(w.frontier.oz&4095));
         glUniform1f(u("time"),(float)time);
         glUniform1f(u("progress"),(float)progress);glUniform1i(u("quality"),quality);
         glEnable(GL_DEPTH_TEST);glDepthFunc(GL_ALWAYS);
@@ -188,6 +189,7 @@ final class Renderer {
             models.person(profile,0,0,true,0);
         }
         for(var d:w.drops){
+            if(abs(d.x-w.x)>44||abs(d.z-w.z)>44)continue;
             models.at(d.x,d.y+.087+.045*sin(time*3+d.x),d.z,time*1.7+d.x);
             models.item(d.id,0,0,0,.135);
         }
@@ -195,6 +197,7 @@ final class Renderer {
         if(back>0){
             models.at(w.x,w.y,w.z,w.yaw+PI);
             models.person(profile,sin(w.stride)*w.gait,-.28-wave,false,w.item());
+            models.armor(w.armor,sin(w.stride)*w.gait);
         }
         models.flush(0);
         if(menu.screen==Hud.PLAY&&back==0){
@@ -207,6 +210,7 @@ final class Renderer {
         glViewport(0,0,width,height);
         glUseProgram(finish);glBindTexture(GL_TEXTURE_2D,frame);
         glUniform1i(glGetUniformLocation(finish,"quality"),quality);
+        glUniform1i(glGetUniformLocation(finish,"vision"),w.armor.has(Armor.Perk.VISION)?1:0);
         glDrawArrays(GL_TRIANGLES,0,3);
         glUseProgram(overlay);glBindTexture(GL_TEXTURE_2D,hud);
         if(ui!=null)upload(ui);
