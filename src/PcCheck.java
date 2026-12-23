@@ -44,6 +44,8 @@ public final class PcCheck {
             var game=new ErmVille(window);
             log("Output "+game.ww+" x "+game.wh+" / requested VSync off / synchronized GPU completion");
             game.screen(Hud.PLAY);game.ui.debug=true;
+            if(travel)game.ui.profile.distance=96;
+            log("View distance "+game.ui.profile.distance+" blocks");
             if(travel)log("Exploration / seeded diagonal flight over generated terrain / 13 blocks per second");
             if(stress)log("Stress scene / 120 degree FOV / third person / creatures, drops and lamps");
             for(int pass=0;pass<2;pass++){

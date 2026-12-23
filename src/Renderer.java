@@ -44,7 +44,7 @@ final class Renderer {
     final int depth=glGenRenderbuffers();
     final int scene,finish,overlay,grid,tiles,hud,frame,fbo;
     final HashMap<String,Integer> uniforms=new HashMap<>();
-    final ByteBuffer data=BufferUtils.createByteBuffer(World.S*World.H);
+    final Scenery scenery=new Scenery();
     final ArrayList<Integer> lamps=new ArrayList<>();
     int revision,rw,rh,quality=2,preset=0;
     double scale=1;
@@ -88,14 +88,15 @@ final class Renderer {
         glActiveTexture(GL_TEXTURE0);
         glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     }
-    void updateWorld(World w){
-        if(w!=previous||revision!=w.revision){
+    void updateWorld(World w,int distance){
+        if(w!=previous||revision!=w.revision||scenery.pad!=Scenery.padding(distance)){
             revision=w.revision;previous=w;
-            data.clear();data.put(w.blocks).flip();
-            glTexSubImage3D(GL_TEXTURE_3D,0,0,0,0,World.N,World.N,World.H,GL_RED,GL_UNSIGNED_BYTE,data);
-            int top=w.blocks.length-1;
-            while(top>0&&w.blocks[top]==0)top--;
-            glUniform1i(u("ceiling"),top/World.S);
+            int before=scenery.side;
+            scenery.rebuild(w,distance);
+            int side=scenery.side;
+            if(before!=side)glTexImage3D(GL_TEXTURE_3D,0,GL_R8,side,side,World.H,0,GL_RED,GL_UNSIGNED_BYTE,0L);
+            glTexSubImage3D(GL_TEXTURE_3D,0,0,0,0,side,side,World.H,GL_RED,GL_UNSIGNED_BYTE,scenery.upload);
+            glUniform1i(u("ceiling"),scenery.ceiling);
             lamps.clear();
             for(int i=0;i<w.blocks.length;i++)if(w.blocks[i]==24||w.blocks[i]==37)lamps.add(i);
         }
@@ -114,6 +115,7 @@ final class Renderer {
         }
         glUniform4f(u("feet["+count+"]"),(float)w.x,(float)w.y,(float)w.z,1.8f);
         glUniform1i(u("footCount"),count+1);
+        glUniform1i(u("vehicle"),w.ride.id);
     }
     String mode(){return new String[]{"Auto","Max","Fast"}[preset];}
     void cycle(){
@@ -142,15 +144,16 @@ final class Renderer {
             if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("Frame buffer");
         }
         glViewport(0,0,rw,rh);glUseProgram(scene);
-        updateWorld(w);
+        updateWorld(w,menu.profile.distance);
         var profile=menu.profile;
         double aspect=(double)width/height,lens=tan(toRadians(profile.fov*.5))/aspect;
         double ex=w.x,ey=w.y+1.62,ez=w.z;
         double rx=cos(w.yaw),rz=-sin(w.yaw),ux=sin(w.yaw)*sin(w.pitch),uy=cos(w.pitch),uz=cos(w.yaw)*sin(w.pitch);
         double back=0;
-        if(profile.third&&menu.screen!=Hud.TITLE&&menu.screen!=Hud.CREATE){
-            for(double t=.05;t<=4.2;t+=.05){
-                double a=w.x+t*(-w.dx()+.215*rx+.13*ux),b=w.y+1.62+t*(-w.dy()+.13*uy),c=w.z+t*(-w.dz()+.215*rz+.13*uz);
+        if((profile.third||w.ride.id!=0)&&menu.screen!=Hud.TITLE&&menu.screen!=Hud.CREATE){
+            double offset=w.ride.id!=0?.29:.215,lift=w.ride.id!=0?.045:.13;
+            for(double t=.05;t<=(w.ride.id!=0?5.4:4.2);t+=.05){
+                double a=w.x+t*(-w.dx()+offset*rx+lift*ux),b=w.y+1.62+t*(-w.dy()+lift*uy),c=w.z+t*(-w.dz()+offset*rz+lift*uz);
                 if(a<.18||c<.18||a>127.82||c>127.82||b<.18||blocked(w,a,b,c))break;
                 back=t;ex=a;ey=b;ez=c;
             }
@@ -167,6 +170,8 @@ final class Renderer {
             glUniform2f(glGetUniformLocation(program,"shift"),(float)(-.215*back/focus),(float)(-.13*back/focus));
             glUniform1f(glGetUniformLocation(program,"lens"),(float)lens);
             glUniform1f(glGetUniformLocation(program,"aspect"),(float)aspect);
+            glUniform1i(glGetUniformLocation(program,"pad"),scenery.pad);
+            glUniform1f(glGetUniformLocation(program,"viewRange"),profile.distance);
             glUniform1f(glGetUniformLocation(program,"clockHour"),(float)(w.hour%24));
         }
         glUniform1i(models.u("lightCount"),min(12,lamps.size()));
@@ -189,18 +194,22 @@ final class Renderer {
             models.person(profile,0,0,true,0);
         }
         for(var d:w.drops){
-            if(abs(d.x-w.x)>44||abs(d.z-w.z)>44)continue;
+            if(hypot(d.x-w.x,d.z-w.z)>profile.distance||!World.in((int)d.x,(int)d.y,(int)d.z))continue;
             models.at(d.x,d.y+.087+.045*sin(time*3+d.x),d.z,time*1.7+d.x);
             models.item(d.id,0,0,0,.135);
         }
         double wave=swing>0?sin(min(1,swing/.19)*PI):sin(progress*PI*4)*.46;
         if(back>0){
             models.at(w.x,w.y,w.z,w.yaw+PI);
-            models.person(profile,sin(w.stride)*w.gait,-.28-wave,false,w.item());
+            if(w.ride.id!=0){
+                models.vehicle(w.ride,time);
+                models.at(w.x,w.y+(w.ride.id==World.CART?.45:.225),w.z,w.yaw+PI);
+            }
+            models.person(profile,sin(w.stride)*w.gait,-.28-wave,false,w.ride.id==0?w.item():-w.ride.id);
             models.armor(w.armor,sin(w.stride)*w.gait);
         }
         models.flush(0);
-        if(menu.screen==Hud.PLAY&&back==0){
+        if(menu.screen==Hud.PLAY&&back==0&&w.ride.id==0){
             glClear(GL_DEPTH_BUFFER_BIT);
             models.hand(profile,w,wave);
             models.flush(1);
@@ -223,7 +232,7 @@ final class Renderer {
     }
     boolean blocked(World w,double x,double y,double z){
         for(int i=(int)(x-.16);i<=x+.16;i++)for(int j=(int)(y-.16);j<=y+.16;j++)
-            for(int k=(int)(z-.16);k<=z+.16;k++)if(World.solid(w.get(i,j,k)))return true;
+            for(int k=(int)(z-.16);k<=z+.16;k++)if(World.solid(w.get(i,j,k))&&y-.16<Slopes.top(w,i,j,k,x,z,.16))return true;
         return false;
     }
     static void snapshot(int w,int h,Path path)throws Exception{

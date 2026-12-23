@@ -8,14 +8,18 @@ final class World {
     static final int N=128,H=68,S=N*N;
     // Item numbers 41..44 use their own models. Terrain atlas entries here are faces, never blocks.
     static final int ROCK=41,SLING=42,BAT=43,HAMMER=44;
+    static final int CART=68,RAFT=69;
+    final Ride ride=new Ride();
     static final int ZOMBIE=10,GHOST=11,SHOT=12;
     final Armor armor=new Armor();
     final Random rolls=new Random();
-    boolean jumped,airJump,training,legacy;
+    boolean jumped,airJump,training,legacy,preRide;
     double wardTimer,hitTime;
     Entity lastHit;
     int mitigation,spawnIndex;
     static final int[] CATALOG={1,2,3,4,15,61,57,58,59,60,62,63,5,7,9,6,8,10,27,11,26,38,17,12,13,14,16,55,37,24,18,19,20,21,22,23,25,39,40};
+    static final int[] PALETTE=java.util.stream.IntStream.concat(Arrays.stream(CATALOG),
+        java.util.stream.IntStream.of(CART,RAFT)).toArray();
     static final int[][] RECIPES={
         // Product, count, station, then ingredient/count pairs. -1 accepts any trunk.
         {15,4,0,-1,1},{16,1,0,15,4},{46,4,0,15,2},{24,4,0,12,1,46,1},
@@ -25,13 +29,14 @@ final class World {
         {34,1,16,56,3,46,2},{35,1,16,56,3,46,2},{36,1,16,56,1,46,2},
         {49,1,16,46,3,47,3},{50,4,0,46,1,48,1,54,1},{53,3,0,52,1},{37,2,16,14,1,15,1},
         {ROCK,8,0,3,1},{SLING,1,16,46,3,47,1},{BAT,1,16,15,3,46,1},{HAMMER,1,16,3,5,46,2},
-        {Armor.HELM,1,16,56,3},{Armor.CHEST,1,16,56,5},{Armor.LEGS,1,16,56,4},{Armor.BOOTS,1,16,56,2}
+        {Armor.HELM,1,16,56,3},{Armor.CHEST,1,16,56,5},{Armor.LEGS,1,16,56,4},{Armor.BOOTS,1,16,56,2},
+        {CART,1,16,15,6,46,4},{RAFT,1,16,-1,3,15,2,46,2}
     };
     final byte[] blocks;
     final Frontier frontier;
     long worldX(){return frontier.ox+(long)floor(x);}
     long worldZ(){return frontier.oz+(long)floor(z);}
-    final int[] inv=new int[64],bar=new int[7];
+    final int[] inv=new int[70],bar=new int[7];
     int slot,hp=16,revision=1;
     final boolean creative;
     boolean fly,grounded,peaceful;
@@ -48,7 +53,7 @@ final class World {
         if(blocks.length!=S*H)throw new IOException("Invalid terrain");
         frontier=new Frontier(blocks.clone(),seed);
         if(creative){
-            for(int b:CATALOG)inv[b]=1;
+            for(int b:PALETTE)inv[b]=1;
             System.arraycopy(new int[]{0,1,15,57,58,37,4},0,bar,0,7);slot=1;
         }
         home();
@@ -70,7 +75,12 @@ final class World {
     }
     void set(int a,int b,int c,int t){
         if(!in(a,b,c)||b==0||raw(a,b,c)==t)return;
+        // Changing a ramp's neighbours can restore the block under the player.
+        boolean nearby=abs(a-x)<3&&abs(c-z)<3&&abs(b-y)<2&&!collision(x,y,z);
         blocks[idx(a,b,c)]=(byte)t;revision++;
+        if(nearby&&collision(x,y,z)&&!collision(x,floor(y)+1,z)){
+            y=floor(y)+1;vy=0;
+        }
         frontier.record(a,b,c,t);
         queue(a,b,c);queue(a,b-1,c);queue(a,b+1,c);
         queue(a-1,b,c);queue(a+1,b,c);queue(a,b,c-1);queue(a,b,c+1);
@@ -123,9 +133,9 @@ final class World {
             d.vy=water?min(2.,d.vy+(12-5*d.vy)*dt):max(-20,d.vy-dt*19);
             double ny=d.y+d.vy*dt;
             int b=(int)floor(ny+(d.vy>0?.13:-.13));
-            if(solid(get((int)d.x,b,(int)d.z))){
-                if(solid(get((int)d.x,(int)d.y,(int)d.z)))d.y=floor(d.y)+1.14;
-                else d.y=d.vy>0?b-.131:b+1.131;
+            if(Slopes.inside(this,d.x,ny+(d.vy>0?.13:-.13),d.z)){
+                if(Slopes.inside(this,d.x,d.y,d.z))d.y=Slopes.top(this,(int)d.x,(int)d.y,(int)d.z,d.x,d.z,0)+.14;
+                else d.y=d.vy>0?b-.131:Slopes.top(this,(int)d.x,b,(int)d.z,d.x,d.z,0)+.131;
                 d.vy=d.vy< -2?-d.vy*.23:0;
             }else d.y=ny;
             double dx=x-d.x,dy=y+.83-d.y,dz=z-d.z,r=dist(dx,dy,dz);
@@ -140,14 +150,14 @@ final class World {
     }
     boolean clear(double a,double b,double c,double dx,double dy,double dz){
         int n=(int)ceil(dist(dx,dy,dz)*10);
-        for(int i=1;i<n;i++)if(solid(get((int)(a+dx*i/n),(int)(b+dy*i/n),(int)(c+dz*i/n))))return false;
+        for(int i=1;i<n;i++)if(Slopes.inside(this,a+dx*i/n,b+dy*i/n,c+dz*i/n))return false;
         return true;
     }
     static boolean plant(int b){return b>=18&&b<=25||b==39||b==40;}
     static boolean solid(int b){return b>0&&b!=11&&!plant(b);}
     static boolean logBlock(int b){return b==5||b==7||b==9;}
     static boolean leaf(int b){return b==6||b==8||b==10||b==27;}
-    static boolean tool(int b){return b>=28&&b<=36||b==49||b==51||b>=SLING&&b<=HAMMER;}
+    static boolean tool(int b){return b>=28&&b<=36||b==49||b==51||b>=SLING&&b<=HAMMER||b==CART||b==RAFT;}
     static boolean placeable(int b){return b>0&&!tool(b)&&(b<=40||b>=57&&b<64||b==55);}
     int item(){return bar[slot];}
     int count(int b){return b<0?inv[5]+inv[7]+inv[9]:inv[b];}
@@ -188,6 +198,7 @@ final class World {
         return true;
     }
     void home(){
+        ride.pack();
         if(frontier.ox!=0||frontier.oz!=0){
             populated=false;entities.clear();echo=lastHit=null;
             frontier.shift(this,0,0);
@@ -206,10 +217,27 @@ final class World {
     boolean collision(double a,double b,double c){
         if(a<.29||a>=N-.29||c<.29||c>=N-.29||b<1||b>H+1)return true;
         for(int i=(int)(a-.29);i<=a+.29;i++)for(int j=(int)(b+.0001);j<=b+1.799;j++)
-            for(int k=(int)(c-.29);k<=c+.29;k++)if(solid(get(i,j,k)))return true;
+            for(int k=(int)(c-.29);k<=c+.29;k++)if(solid(get(i,j,k))&&b+.0001<Slopes.top(this,i,j,k,a,c,.29))return true;
         return false;
     }
+    double support(double a,double b,double c){
+        double surface=Slopes.floorAt(this,a,b,c,.29,.0002);
+        return Double.isFinite(surface)?surface:b;
+    }
+    double stepHeight(double a,double b,double c){
+        double floor=Slopes.floorAt(this,a,b,c,.29,.16);
+        return floor>=b-.16?floor:b;
+    }
+    void moveAxis(double a,double c){
+        double b=grounded&&!fly&&!swimming?stepHeight(a,y,c):y;
+        if(!collision(a,b,c)){x=a;y=b;z=c;}
+    }
     void move(double dt,int right,int fwd,boolean up,boolean down,boolean fast){
+        if(ride.id!=0){
+            ride.move(this,dt,right,fwd,up);
+            frontier.follow(this);
+            return;
+        }
         swimming=!fly&&wet(x,y+.55,z);submerged=wet(x,y+1.62,z);
         double speed=fly?(fast?13:7):swimming?(fast?3.35:2.55):(fast?6.3:4.55);
         if(swimming&&armor.has(Armor.Perk.FINS))speed*=1.6;
@@ -220,8 +248,8 @@ final class World {
         if(swimming||fly)airJump=false;
         double dx=(cos(yaw)*right-sin(yaw)*fwd)*speed,dz=(-cos(yaw)*fwd-sin(yaw)*right)*speed;
         double ox=x,oz=z;
-        if(!collision(x+dx,y,z))x+=dx;
-        if(!collision(x,y,z+dz))z+=dz;
+        moveAxis(x+dx,z);
+        moveAxis(x,z+dz);
         double distance=hypot(x-ox,z-oz);
         stride+=distance*2.56;
         gait+=(min(1,distance/max(.0001,dt*3))-gait)*min(1,dt*12);
@@ -236,7 +264,7 @@ final class World {
         grounded=false;
         if(!collision(x,y+vy*dt,z))y+=vy*dt;
         else{
-            if(vy<0){grounded=true;airJump=false;y=round(y);}
+            if(vy<0){grounded=true;airJump=false;y=support(x,y,z);}
             else y=floor(y+1.8+.5)-1.8;
             vy=0;
         }
@@ -252,7 +280,8 @@ final class World {
         for(double d=.015;d<(creative?10:6);d+=.015){
             int i=(int)floor(x+d*vx),j=(int)floor(y+1.62+d*vy),k=(int)floor(z+d*vz);
             int id=get(i,j,k);
-            if(id>0&&(id!=11||creative||item()==25)){
+            if(id>0&&(id!=11||creative||item()==25)&&y+1.62+d*vy<=Slopes.top(this,i,j,k,x+d*vx,z+d*vz,0)){
+                if(i==a&&b==j&&c==k&&Slopes.at(this,i,j,k)>=0)b=j+1;
                 if(!plant(id)||y+1.62+d*vy-j<(id==39?.22:id==25?.13:.86)&&abs(x+d*vx-i-.5)<.36&&abs(z+d*vz-k-.5)<.36)
                     return new Hit(i,j,k,id,a,b,c,d);
             }
@@ -385,7 +414,7 @@ final class World {
     }
     void projectile(Entity m,double dt){
         m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt;m.vy-=dt*(m.kind==SHOT?9:3.5);
-        if(m.timer<=0||solid(get((int)m.x,(int)m.y,(int)m.z))){m.hp=0;return;}
+        if(m.timer<=0||Slopes.inside(this,m.x,m.y,m.z)){m.hp=0;return;}
         for(Entity t:entities)if(t.targetable()&&hypot(t.x-m.x,t.z-m.z)<.53&&m.y>t.y-.09&&m.y<t.y+t.height()+.09){
             strike(t,m.power);m.hp=0;break;
         }
@@ -417,7 +446,7 @@ final class World {
             m.walk+=dt*3;
             m.y+=clamp(y+.55+.16*sin(m.walk)-m.y,-2.6*dt,2.6*dt);
         }else if(!collision(m.x,m.y-dt*7,m.z))m.y-=dt*7;
-        else m.y=round(m.y);
+        else m.y=support(m.x,m.y,m.z);
         boolean visible=abs(m.y-y)<1.35&&!solid(get((int)m.x,(int)(m.y+.84),(int)m.z))&&clear(m.x,m.y+.84,m.z,a,y-m.y,c);
         if(d>range-.43||!visible){
             double step=dt*(ghost?2.15:1.63);
@@ -426,10 +455,11 @@ final class World {
                 // Try a straight step, a ledge, then glancing directions round corners.
                 for(double turn:TURNS){
                     double nx=m.x+step*sin(m.heading+turn),nz=m.z+step*cos(m.heading+turn);
-                    if(collision(nx,m.y,nz)){
+                    double stepY=stepHeight(nx,m.y,nz);
+                    if(collision(nx,stepY,nz)){
                         if(collision(nx,m.y+1,nz)||collision(m.x,m.y+1,m.z))continue;
                         m.y++;
-                    }
+                    }else m.y=stepY;
                     m.x=nx;m.z=nz;m.walk+=step*5;break;
                 }
             }
@@ -539,11 +569,11 @@ final class World {
                 double speed=dt*(m.kind==7?.32:.71);
                 double nx=m.x+speed*sin(m.heading),nz=m.z+speed*cos(m.heading);
                 if(wet(nx,m.y-.2,nz)||wet(nx,m.y-1.2,nz)){m.heading+=PI;m.timer=2;}
-                else if(!collision(nx,m.y,nz)){m.x=nx;m.z=nz;m.walk+=speed*5;}
+                else if(!collision(nx,stepHeight(nx,m.y,nz),nz)){m.y=stepHeight(nx,m.y,nz);m.x=nx;m.z=nz;m.walk+=speed*5;}
                 else if(!collision(nx,m.y+1,nz)){m.x=nx;m.y++;m.z=nz;}
             }
             if(wet(m.x,m.y+.45,m.z)&&!collision(m.x,m.y+dt*2,m.z))m.y+=dt*2;
-            else if(!collision(m.x,m.y-dt*6,m.z))m.y-=dt*6;else m.y=round(m.y);
+            else if(!collision(m.x,m.y-dt*6,m.z))m.y-=dt*6;else m.y=support(m.x,m.y,m.z);
         }
         entities.removeIf(m->m.hp<=0);
         if(hp<=0){home();hp=16;spawnTime=9;entities.clear();lastHit=null;populated=training;message("Back home. Inventory kept.");}
@@ -555,7 +585,7 @@ final class World {
             out.writeInt(0x45564c31);out.writeBoolean(creative);out.writeBoolean(fly);out.writeBoolean(peaceful);
             for(double v:new double[]{x,y,z,yaw,pitch,hour})out.writeDouble(v);
             out.writeInt(slot);out.writeInt(hp);
-            for(int n:inv)out.writeInt(n);for(int b:bar)out.writeInt(b);out.write(frontier.island);
+            for(int i=0;i<64;i++)out.writeInt(inv[i]);for(int b:bar)out.writeInt(b);out.write(frontier.island);
             out.writeInt(drops.size());
             for(Drop d:drops){
                 out.writeByte(d.id);out.writeInt(d.amount);
@@ -566,6 +596,13 @@ final class World {
             armor.write(out);
             out.writeInt(mitigation);out.writeDouble(max(0,wardTimer));
             frontier.write(out);
+            // Keep the original inventory layout. Portable vehicles are always packed on load.
+            if(!creative&&(inv[CART]>0||inv[RAFT]>0))out.writeByte(inv[CART]+2*inv[RAFT]);
+        }
+        if(preRide&&(creative?Arrays.stream(bar).anyMatch(i->i==CART||i==RAFT):inv[CART]+inv[RAFT]>0)&&Files.exists(path)){
+            Path backup=path.resolveSibling(path.getFileName()+".pre-vehicles");
+            if(!Files.exists(backup))Files.copy(path,backup);
+            preRide=false;
         }
         if(legacy&&Files.exists(path)){
             Path backup=path.resolveSibling(path.getFileName()+".pre-armor");
@@ -609,7 +646,12 @@ final class World {
                     if(w.mitigation<0||w.mitigation>=100||!(w.wardTimer>=0&&w.wardTimer<=12))
                         throw new IOException("Invalid armor data");
                     w.frontier.read(in);
-                    if(in.read()!=-1)throw new IOException("Unexpected end of world data");
+                    int vehicles=in.read();
+                    if(vehicles!=-1){
+                        if(creative||vehicles<1||vehicles>3||in.read()!=-1)throw new IOException("Invalid vehicle data");
+                        w.inv[CART]=vehicles&1;w.inv[RAFT]=vehicles>>1;
+                    }
+                    w.preRide=vehicles==-1&&!Files.exists(path.resolveSibling(path.getFileName()+".pre-vehicles"));
                     w.legacy=false;
                 }
             }

@@ -13,13 +13,13 @@ final class Profile {
         {0x32221b,0x644230,0x36867e,0x4b77b8,0x714992,0x738547,0x555767}
     };
     final int[] palette={2,1,0,0,2};
-    int style=1,fov=96;
+    int style=1,fov=96,distance=80;
     boolean third,created;
     int color(int i){return COLORS[i][palette[i]];}
     Profile copy(){
         Profile p=new Profile();
         System.arraycopy(palette,0,p.palette,0,palette.length);
-        p.style=style;p.fov=fov;p.third=third;p.created=created;return p;
+        p.style=style;p.fov=fov;p.distance=distance;p.third=third;p.created=created;return p;
     }
     static Profile load(Path file)throws IOException{
         Profile p=new Profile();
@@ -27,6 +27,8 @@ final class Profile {
             p.created=in.readBoolean();p.third=in.readBoolean();p.fov=Math.clamp(in.readUnsignedByte(),60,120);
             p.style=in.readUnsignedByte()%STYLES.length;
             for(int i=0;i<p.palette.length;i++)p.palette[i]=in.readUnsignedByte()%COLORS[i].length;
+            int saved=in.read();
+            if(saved>=0)p.distance=Math.clamp(saved,32,96);
         }
         return p;
     }
@@ -36,6 +38,7 @@ final class Profile {
         try(var out=new DataOutputStream(Files.newOutputStream(tmp))){
             out.writeBoolean(created);out.writeBoolean(third);out.writeByte(fov);out.writeByte(style);
             for(int n:palette)out.writeByte(n);
+            out.writeByte(distance);
         }
         Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);
     }

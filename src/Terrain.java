@@ -9,16 +9,22 @@ final class Terrain {
         boolean original(){return x>=0&&z>=0&&x<World.N&&z<World.N;}
     }
     final long seed;
+    int capacity=160;
     private static final ExecutorService worker=Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("ErmVille terrain").factory());
     // Only the game thread touches this map. Workers receive immutable coordinates and seed.
     private final Map<Chunk,CompletableFuture<byte[]>> cache=new LinkedHashMap<>(192,.75f,true){
         protected boolean removeEldestEntry(Map.Entry<Chunk,CompletableFuture<byte[]>> e){
-            return size()>160;
+            return size()>capacity;
         }
     };
     Terrain(long seed){this.seed=seed;}
     static int index(int x,int y,int z){return x+SIZE*z+AREA*y;}
+    void resize(int limit){
+        capacity=limit;
+        var it=cache.keySet().iterator();
+        while(cache.size()>capacity){it.next();it.remove();}
+    }
     void prepare(Chunk c){
         if(!c.original()&&!cache.containsKey(c))
             cache.put(c,CompletableFuture.supplyAsync(()->generate(c),worker));

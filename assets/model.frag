@@ -7,7 +7,13 @@ uniform sampler3D grid;
 uniform sampler2DArray materials;
 uniform vec4 lights[12];
 uniform int lightCount;
-uniform int pass;
+uniform int pass,pad;
+uniform float viewRange;
+int cellAt(vec3 p){
+ ivec3 b=ivec3(floor(p.xzy))+ivec3(pad,pad,0);
+ if(any(lessThan(b,ivec3(0)))||any(greaterThanEqual(b,textureSize(grid,0))))return 0;
+ return int(texelFetch(grid,b,0).r*255.+.5);
+}
 uniform float clockHour;
 uniform vec3 eye;
 out vec4 color;
@@ -31,7 +37,7 @@ void main(){
  if(pass==0){
     for(int j=1;j<=12;j++){
         vec3 p=position+sun*(float(j)*.46);
-        int b=int(texture(grid,p.xzy/vec3(128,128,68)).r*255.+.5);
+        int b=cellAt(p);
         if(b>0&&b<64&&b!=11&&b!=58&&(b<18||b>25)){shade=.28;break;}
     }
  }
@@ -48,11 +54,16 @@ void main(){
     }
  }
  vec3 c=base*(light+.07*edge+.045*grain);
- if(pass==0)c=mix(c,mix(vec3(.055,.09,.17),vec3(.78,.86,.97),day),1.-exp(-.00031*dot(position-eye,position-eye)));
+
  if(tile<0)c=base;
+ if(pass==0){
+    float r=length(position.xz-eye.xz)/viewRange;
+    if(r>=1.)discard;
+    c=mix(c,mix(vec3(.055,.09,.17),vec3(.78,.86,.97),day),max(.13*r*r,smoothstep(.84,1.,r)));
+ }
  if(pass!=2){
-    int b=int(texture(grid,eye.xzy/vec3(128.,128.,68.)).r*255.+.5);
-    if(b==11||(b>=64&&fract(eye.y)<float(71-b)*.125)){
+    int b=cellAt(eye);
+    if(b==11||(b>=64&&b<=70&&fract(eye.y)<float(71-b)*.125)){
        float path=pass==1?.61:length(position-eye);
        c=mix(c*vec3(.58,.94,1.),vec3(.04,.42,.51)*(.24+.76*day),1.-exp(-path*.23));
     }

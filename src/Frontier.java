@@ -7,7 +7,7 @@ final class Frontier {
     static final int D=Terrain.SIZE,N=World.N,H=World.H;
     final byte[] island;
     Terrain terrain;
-    long ox,oz;
+    long ox,oz,generation;
     final Map<Terrain.Chunk,Map<Integer,Byte>> edits=new HashMap<>();
     record Water(long x,int y,long z){}
     final Set<Water> pending=new LinkedHashSet<>();
@@ -31,22 +31,23 @@ final class Frontier {
             terrain.prepare(new Terrain.Chunk(ox+N,oz+i));
         }
     }
-    void fill(World w){
-        for(int z=0;z<N;z+=D)for(int x=0;x<N;x+=D){
-            var key=new Terrain.Chunk(ox+x,oz+z);
-            boolean home=key.original();
-            byte[] from=home?island:terrain.base(key);
-            for(int y=0;y<H;y++)for(int v=0;v<D;v++){
-                int source=home?World.idx((int)key.x(),y,(int)key.z()+v):Terrain.index(0,y,v);
-                System.arraycopy(from,source,w.blocks,World.idx(x,y,z+v),D);
-            }
-            var patch=edits.get(key);
-            if(patch!=null)for(var entry:patch.entrySet()){
-                int i=entry.getKey();
-                w.blocks[World.idx(x+(i&15),i/256,z+(i/16&15))]=entry.getValue();
-            }
+    void copyChunk(byte[] dst,int width,int x,int z,Terrain.Chunk key){
+        boolean home=key.original();
+        byte[] from=home?island:terrain.base(key);
+        for(int y=0;y<H;y++)for(int v=0;v<D;v++){
+            int source=home?World.idx((int)key.x(),y,(int)key.z()+v):Terrain.index(0,y,v);
+            System.arraycopy(from,source,dst,x+(z+v+y*width)*width,D);
         }
-        w.revision++;prefetch();
+        var patch=edits.get(key);
+        if(patch!=null)for(var entry:patch.entrySet()){
+            int i=entry.getKey();
+            dst[x+(i&15)+(z+(i/16&15)+(i/256)*width)*width]=entry.getValue();
+        }
+    }
+    void fill(World w){
+        for(int z=0;z<N;z+=D)for(int x=0;x<N;x+=D)
+            copyChunk(w.blocks,N,x,z,new Terrain.Chunk(ox+x,oz+z));
+        generation++;w.revision++;prefetch();
     }
     void follow(World w){
         if(w.x>=48&&w.x<80&&w.z>=48&&w.z<80)return;

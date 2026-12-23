@@ -5,9 +5,9 @@ import java.awt.image.BufferedImage;
 final class GearArt {
     static final int WHITE=0xf4f9ee, STEEL=0x9fb8c8, BLUE=0x54728b, EDGE=0x20323f,
         DARK=0x613425, WOOD=0xbf7137, GOLD=0xffc65a, CYAN=0x47e3ce;
-    static final BufferedImage[] ICONS=new BufferedImage[68];
+    static final BufferedImage[] ICONS=new BufferedImage[70];
     static {
-        for(int i:new int[]{41,42,43,44,64,65,66,67})ICONS[i]=draw(i);
+        for(int i:new int[]{41,42,43,44,64,65,66,67,68,69})ICONS[i]=draw(i);
     }
     static void rect(Graphics2D g,int color,int x,int y,int w,int h){
         g.setColor(new Color(color));g.fillRect(x,y,w,h);
@@ -16,6 +16,23 @@ final class GearArt {
         var image=new BufferedImage(20,20,BufferedImage.TYPE_INT_ARGB);
         var g=image.createGraphics();
         switch(id){
+            case World.CART -> {
+                rect(g,DARK,1,5,18,9);rect(g,WOOD,2,5,16,6);
+                rect(g,GOLD,1,5,18,2);rect(g,CYAN,2,9,16,1);
+                for(int x:new int[]{2,12}){
+                    rect(g,EDGE,x,12,6,5);rect(g,EDGE,x+1,11,4,7);
+                    rect(g,WOOD,x+1,12,4,5);rect(g,GOLD,x+2,13,2,3);
+                }
+            }
+            case World.RAFT -> {
+                for(int i=0;i<4;i++){
+                    rect(g,DARK,1+i,8+2*i,15,4);rect(g,WOOD,1+i,8+2*i,14,2);
+                    rect(g,GOLD,1+i,8+2*i,2,2);
+                }
+                rect(g,DARK,9,1,2,10);
+                for(int i=0;i<6;i++)rect(g,i==4?CYAN:WHITE,11,i+2,i+1,1);
+                rect(g,CYAN,3,18,14,1);
+            }
             case World.ROCK -> {
                 rect(g,EDGE,2,9,11,7);rect(g,BLUE,3,8,9,7);rect(g,STEEL,4,7,7,5);
                 rect(g,WHITE,5,7,4,2);rect(g,EDGE,11,12,7,5);rect(g,STEEL,12,11,5,4);

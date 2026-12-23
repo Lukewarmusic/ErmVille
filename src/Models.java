@@ -45,8 +45,76 @@ final class Models {
         vec((rgb>>16&255)/255.+flash,(rgb>>8&255)/255.-flash*.45,(rgb&255)/255.-flash*.45);
         data.put(tile);
     }
+    void vehicle(Ride ride,double time){
+        int dark=0x57372a,oak=0xb76a33,light=0xe2a85c,brass=0xffc964,paint=0x25978b;
+        if(ride.id==World.CART){
+            for(int i=-2;i<=2;i++)box(i*.232,.39,0,.112,.064,.85,i%2==0?oak:light);
+            for(int j=-1;j<=1;j+=2){
+                box(0,.295,j*.54,.746,.066,.062,dark);
+                for(int k=-1;k<=1;k+=2){
+                    box(k*.545,.65,j*.795,.05,.28,.052,dark);
+                    box(k*.549,.79,j*.858,.026,.026,.018,brass);
+                    // Twelve rim segments and six spokes turn by distance travelled.
+                    for(int i=0;i<12;i++){
+                        double angle=i*PI/6-ride.travel/.3;
+                        part(k*.677,.303+.257*cos(angle),j*.54+.257*sin(angle),.083,.049,.074,
+                            i%2==0?dark:0x754027,0,angle);
+                        if(i<3)part(k*.677,.303,j*.54,.05,.242,.034,light,0,angle);
+                    }
+                    box(k*.679,.303,j*.54,.099,.085,.085,paint);
+                    box(k*.78,.303,j*.54,.027,.046,.046,brass);
+                }
+                for(int i=0;i<3;i++){
+                    box(j*.553,.536+i*.135,0,.036,.062,.78,i==1?oak:light);
+                    box(0,.536+i*.135,j*.81,.5,.062,.033,i==1?paint:oak);
+                }
+                box(j*.55,.935,0,.065,.039,.86,light);
+            }
+            box(0,.746,.858,.091,.112,.025,dark);
+            box(0,.746,.89,.053,.067,.015,brass);
+            box(0,1.02,.54,.041,.525,.04,dark);
+            box(0,1.528,.54,.43,.042,.043,paint);
+        }else{
+            for(int i=-3;i<=3;i++){
+                double l=1.19-.034*abs(i);
+                box(i*.24,.018,0,.113,.121,l,i%2==0?oak:dark);
+                for(int j=-1;j<=1;j+=2){
+                    box(i*.24,.018,j*l,.094,.094,.01,light);
+                    box(i*.24,.018,j*(l+.012),.05,.053,.01,oak);
+                    box(i*.24,.018,j*.838,.123,.129,.061,0xe6b570);
+                }
+            }
+            for(int i=-3;i<=3;i++)box(0,.18,i*.22,.765,.045,.105,i%2==0?light:oak);
+            // A small offset pennant leaves a clear line of sight over the deck.
+            box(.63,1.1,.695,.04,1,.04,dark);
+            box(.63,2.1,.695,.069,.065,.068,brass);
+            for(int i=0;i<9;i++){
+                box(.63+.034*(9-i),2.02-.072*i,.7+.049*sin(time*3+i*.54),
+                    .034*(9-i),.038,.021,i==2||i==3?0xffedbd:paint);
+            }
+            for(int j=-1;j<=1;j+=2){
+                double swing=.57*sin(ride.travel*1.7);
+                part(j*.9,.535,0,.037,.74,.037,light,0,swing);
+                part(j*.9,.535-.65*cos(swing),-.65*sin(swing),.068,.217,.149,paint,0,swing);
+                box(j*.84,.225,0,.117,.076,.058,dark);
+            }
+        }
+    }
     void item(int id,double a,double b,double d,double size){
         if(id==0)return;
+        if(id==World.CART||id==World.RAFT){
+            boolean cart=id==World.CART;
+            for(int j=-2;j<=2;j++)box(a+j*.36*size,b,d,.17*size,.2*size,size,j%2==0?0xcc8144:0x864822);
+            for(int j=-1;j<=1;j+=2){
+                box(a,b+.24*size,d+j*.7*size,.9*size,.077*size,.12*size,0xffc96d);
+                if(cart){
+                    box(a+j*.76*size,b+.36*size,d,.12*size,.3*size,size,0x42897c);
+                    for(int k=-1;k<=1;k+=2)box(a+j*.93*size,b-.19*size,d+k*.67*size,
+                        .16*size,.31*size,.31*size,0x57372a);
+                }
+            }
+            return;
+        }
         if(id==World.ROCK){
             box(a,b,d,size*.75,size*.63,size*.65,0x94a8b4);
             box(a,b+.58*size,d,size*.48,size*.19,size*.45,0xdce6dd);
@@ -114,12 +182,12 @@ final class Models {
             part(.106*j,1.54,.215,.058,.04,.009,0xfff9ed,ghost?-1:0,0);
             if(!ghost)box(.095*j,1.54,.227,.026,.039,.009,p.color(4));
             box(.11*j,1.614,.216,.061,.012,.011,hair);
-            double leg=j*walk*.59,arm=-leg+(j<0?wave:0);
+            double leg=j*walk*.59,arm=held==-World.CART?-1.24:-leg+(j<0?wave:0);
             part(j*.128,.69-.29*cos(leg),-.29*sin(leg),.116,.3,.128,pants,0,leg);
             part(j*.128,.69-.59*cos(leg),.034-.59*sin(leg),.123,.099,.168,0x46332e,0,leg);
             part(j*.349,1.236-.215*cos(arm),-.215*sin(arm),.096,.24,.126,shirt,0,arm);
             part(j*.349,1.236-.49*cos(arm),-.49*sin(arm),.09,.106,.109,skin,0,arm);
-            if(j<0)item(held,-.36,1.24-.49*cos(arm),.22-.49*sin(arm),.126);
+            if(j<0&&held>0)item(held,-.36,1.24-.49*cos(arm),.22-.49*sin(arm),.126);
         }
         box(0,1.411,.217,.052,.012,.009,0x823f35);
         box(0,1,-.204,.205,.248,.082,0x79452b);

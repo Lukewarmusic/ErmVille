@@ -12,7 +12,7 @@ final class Hud {
     static final int PLAY=0,TITLE=1,PAUSE=2,BAG=3,CREATE=4;
     static final int SURVIVAL=1,CREATIVE=2,RESUME=3,SWITCH=4,QUIT=5,QUALITY=6,PEACE=7,HOME=8,
                      EDIT=9,ACCEPT=10,CANCEL=11,HAIR=12,FOV=13,VIEW=14,MAKE=15,
-                     FILTER=16,GEAR=17,PRACTICE=18,PERK=40,EQUIP=100,CRAFT=200,SWATCH=300;
+                     FILTER=16,GEAR=17,PRACTICE=18,DISTANCE=19,PERK=40,EQUIP=100,CRAFT=200,SWATCH=300;
     static final int INK=0x131e24,PAPER=0xfff4d2,MINT=0xbbe283,GOLD=0xffcf71,MUTED=0xb4c4bb;
     final BufferedImage sheet;
     final String[] names;
@@ -24,7 +24,8 @@ final class Hud {
     Profile profile=new Profile();
     Hud()throws IOException{
         try(var in=World.asset("items.png")){sheet=ImageIO.read(in);}
-        try(var in=World.asset("names.txt")){names=Arrays.copyOf(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split("\\R"),68);}
+        try(var in=World.asset("names.txt")){names=Arrays.copyOf(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split("\\R"),70);}
+        names[World.CART]="Wooden cart";names[World.RAFT]="Log raft";
         names[0]="Hand";
         names[41]="Rock";names[42]="Slingshot";names[43]="Baseball bat";names[44]="Hammer";
         System.arraycopy(Armor.NAMES,0,names,64,4);
@@ -91,24 +92,31 @@ final class Hud {
     }
     void pause(World w,Renderer r){
         veil(0,0,width,720,138);int x=cx-195;
-        panel(x-28,35,446,650);
-        text("Paused",cx,91,30,PAPER,true);
-        option(RESUME,x,119,390,"Resume",0);
-        option(QUALITY,x,182,390,"Graphics    "+r.mode(),37);
-        option(VIEW,x,245,390,profile.third?"Third person    F5":"First person    F5",4);
-        text("Field of view",x,332,18,PAPER,false);
-        text(profile.fov+"°",x+358,332,18,GOLD,true);
-        boolean hit=button(x,339,390,38,FOV);
-        int at=(profile.fov-60)*370/60;
-        box(x+10,355,370,7,INK);box(x+10,355,at,7,MINT);
-        box(x+at,347,20,23,hit?PAPER:GOLD);
-        option(EDIT,x,389,390,"Edit character",19);
-        option(w.creative?HOME:PEACE,x,452,390,w.creative?"Return to spawn":"Peaceful    "+(w.peaceful?"On":"Off"),1);
-        option(SWITCH,x,515,390,w.training?"Leave practice":"Save and change world",16);
-        option(QUIT,x,578,390,w.training?"Exit":"Save and exit",15);
-        text("E   Inventory     F3   Stats     F11   Fullscreen",cx,660,15,MUTED,true);
+        panel(x-28,14,446,692);
+        text("Paused",cx,57,28,PAPER,true);
+        option(RESUME,x,76,390,"Resume",0);
+        option(QUALITY,x,136,390,"Graphics    "+r.mode(),37);
+        option(VIEW,x,196,390,profile.third?"Third person    F5":"First person    F5",4);
+        range(x,278,FOV,"Field of view",profile.fov+"°",(profile.fov-60)*370/60);
+        range(x,340,DISTANCE,"Render distance",profile.distance+" blocks",(profile.distance-32)*370/64);
+        option(EDIT,x,390,390,"Edit character",19);
+        option(w.creative?HOME:PEACE,x,450,390,w.creative?"Return to spawn":"Peaceful    "+(w.peaceful?"On":"Off"),1);
+        option(SWITCH,x,510,390,w.training?"Leave practice":"Save and change world",16);
+        option(QUIT,x,570,390,w.training?"Exit":"Save and exit",15);
+        text("F3   Stats     F6   Audio     F11   Fullscreen",cx,663,15,MUTED,true);
     }
-    void slider(){profile.fov=60+clamp((int)round((mx-cx+185)*60./370),0,60);}
+    void range(int x,int y,int id,String name,String value,int at){
+        text(name,x,y,18,PAPER,false);text(value,x+330,y,17,GOLD,true);
+        boolean over=button(x,y+3,390,35,id);
+        box(x+10,y+17,370,7,INK);box(x+10,y+17,at,7,MINT);
+        box(x+at,y+9,20,23,over?PAPER:GOLD);
+    }
+    void slider(){slider(FOV);}
+    void slider(int id){
+        double t=clamp((mx-cx+185)/370.,0.,1.);
+        if(id==DISTANCE)profile.distance=32+8*(int)round(t*8);
+        else profile.fov=60+(int)round(t*60);
+    }
     void creator(){
         veil(0,0,width,720,112);
         int x=cx-440;
@@ -173,8 +181,8 @@ final class Hud {
         }
         if(gear&&!w.creative)equipment(w,x);
         else{
-        int cols=w.creative?10:8,step=w.creative?88:47,n=0;
-        int[] ids=w.creative?World.CATALOG:java.util.stream.IntStream.range(1,64).filter(i->w.inv[i]>0).toArray();
+        int cols=w.creative?11:8,step=w.creative?79:47,n=0;
+        int[] ids=w.creative?World.PALETTE:java.util.stream.IntStream.range(1,w.inv.length).filter(i->w.inv[i]>0).toArray();
         if(!w.creative)for(int j=0;j<64;j++)box(x+26+j%8*step,108+j/8*step,42,42,0x1c2b32);
         for(int id:ids){
             int a=x+26+n%cols*step,b=108+n/cols*step,s=step-5;n++;
@@ -202,12 +210,12 @@ final class Hud {
             for(int i=0;i<World.RECIPES.length;i++){
                 int[] r=World.RECIPES[i];boolean can=w.can(r);
                 if(ready&&!can)continue;
-                int left=a+(pos%7)*66,top=100+(pos/7)*58;pos++;
-                boolean hover=button(left,top,61,55,CRAFT+i);
-                box(left,top,61,55,recipe==i?GOLD:hover?PAPER:can?MINT:0x43575d);
-                box(left+3,top+3,55,49,can?0x385943:INK);
-                icon(r[0],left+9,top+6,43);
-                if(can)box(left+48,top+5,8,8,MINT);
+                int left=a+(pos%8)*58,top=100+(pos/8)*58;pos++;
+                boolean hover=button(left,top,54,55,CRAFT+i);
+                box(left,top,54,55,recipe==i?GOLD:hover?PAPER:can?MINT:0x43575d);
+                box(left+3,top+3,48,49,can?0x385943:INK);
+                icon(r[0],left+6,top+6,42);
+                if(can)box(left+41,top+5,8,8,MINT);
             }
             if(pos==0)text("Gather materials to unlock recipes.",a+230,209,17,MUTED,true);
             int i=hover>=CRAFT&&hover<SWATCH?hover-CRAFT:recipe;
@@ -258,7 +266,7 @@ final class Hud {
     BufferedImage draw(World w,Renderer r,int width,int fps,double progress,boolean swing){
         this.width=width;cx=width/2;
         boolean showHit=w.lastHit!=null&&w.hitTime>0;
-        int hash=Objects.hash(showHit?31*w.lastHit.kind+w.lastHit.hp:-1,w.hitTime>1.77,width,screen,recipe,ready,gear,w.armor.revision,w.training,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
+        int hash=Objects.hash(showHit?31*w.lastHit.kind+w.lastHit.hp:-1,w.hitTime>1.77,width,screen,recipe,ready,gear,w.armor.revision,w.training,w.ride.id,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.distance,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
             w.notice>0?w.note:"",Arrays.hashCode(w.inv),Arrays.hashCode(w.bar),r.preset,debug?fps:-1,
             debug?w.worldX():0,debug?(int)w.y:0,debug?w.worldZ():0,(int)(progress*12),swing);
         if(img!=null&&lastHash==hash)return null;
@@ -280,7 +288,7 @@ final class Hud {
             if(w.damage>.72){g.setColor(new Color(255,45,30,70));g.fillRect(0,0,width,720);}
             if(w.creative||w.peaceful){
                 veil(18,18,217,36,157);
-                text(w.fly?"Flying    G to land":w.creative?"Creative    G to fly":"Peaceful",31,42,17,PAPER,false);
+                text(w.ride.id!=0?names[w.ride.id]:w.fly?"Flying    G to land":w.creative?"Creative    G to fly":"Peaceful",31,42,17,PAPER,false);
             }else hearts(w.hp);
             if(!w.creative){
                 int armor=w.armor.protection();
@@ -305,8 +313,17 @@ final class Hud {
                     (east==0?"":Math.abs(east)+(east>0?" E":" W"));
                 text(compass.isEmpty()?"At spawn":"To spawn    "+compass,30,135,15,GOLD,false);
             }
+            if(w.ride.id!=0){
+                veil(cx-244,16,488,30,190);
+                text("W/S   Drive     A/D   Steer     Space   Brake     R   Pack",cx,37,15,PAPER,true);
+            }else if(w.item()==World.CART||w.item()==World.RAFT){
+                veil(cx-135,602,270,30,190);
+                text(w.item()==World.CART?"R   Ride cart on land":"R   Launch raft in water",cx,623,16,GOLD,true);
+            }
+            if(w.ride.id==0){
             veil(cx-2,349,5,23,123);veil(cx-11,358,23,5,123);
             box(cx-1,351,3,19,0xffffff);box(cx-9,359,19,3,0xffffff);
+            }
             if(showHit){
                 boolean ghost=w.lastHit.kind==World.GHOST;
                 int health=Math.max(0,w.lastHit.hp),full=ghost?9:15;

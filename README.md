@@ -2,6 +2,23 @@
 
 A desktop voxel sandbox with first-person and third-person cameras. Start in the grasslands, build a shelter and follow the trail into the mine. Creative and Survival each have their own local world.
 
+## Hills and wheels
+
+![Wooden cart on the grassland trail](docs/cart.jpg)
+
+Press **Esc** and drag **Render distance** from 32 to 96 blocks in steps of eight. The default is 80. The strongest haze is confined to the last 16% of the view distance. Try 64 if travel feels choppy. Reduce the distance before switching to Fast if you prefer to keep the detailed lighting.
+
+Walk or drive straight up the sloped faces on exposed grass and sand. Look for two or more matching steps side by side with a flat landing above. Covering a slope with a building block restores its square top. Stone walls, lumber and steep ledges stay square.
+
+| Vehicle | Workbench recipe | Where to start |
+| --- | --- | --- |
+| Wooden cart | 6 planks and 4 sticks | Stand on dry ground with room on either side |
+| Log raft | 3 logs of any kind, 2 planks and 2 sticks | Swim to the surface in open water |
+
+Both are reusable. In Creative, pick either from the last row of **E**. Select the vehicle and press **R** to ride. Use **W** to accelerate, **S** to reverse, **A/D** or mouse to steer, and **Space** to brake. Press **R** again to pack it and return to your chosen camera. Pack before mining, fighting, building or flying. You can still take damage while riding. Vehicles return to your bag when you reload.
+
+![A slatted log raft in the grassland pond](docs/raft.jpg)
+
 ## Run the desktop test build
 
 For the portable Windows build, extract the whole ZIP and double-click **Play ErmVille.bat**. The included Java runtime works offline.
@@ -25,7 +42,7 @@ The test uses the primary display at up to 2560 × 1440. Each preset gets five s
 
 Run `& '.\Play ErmVille.bat' --pc-check --stress` for the third-person scene at a 120° horizontal FOV. It adds creatures, dropped items, and lights and sweeps from morning to night. Results go to `build/stress.txt`.
 
-**Test Exploration.bat** flies across generated terrain on both graphics presets and records frame times during chunk changes in `build/exploration.txt`. From Bash use `bash start.sh --pc-check --travel`.
+**Test Exploration.bat** flies across generated terrain at 96 blocks on both graphics presets and records frame times during chunk changes in `build/exploration.txt`. From Bash use `bash start.sh --pc-check --travel`.
 
 ## Combat and exploration
 
@@ -63,11 +80,11 @@ With Double jump equipped, release Space after jumping and press it again in mid
 
 Cross the water in any direction to leave the original island. The world continues with seeded hills, forests, beaches, snow, lakes, underground caves and ore deposits. **F3** shows absolute coordinates and directions home. In Creative, **Home** returns you to spawn.
 
-The simulation keeps an 8 × 8 window of 16-block chunks around you and prepares the next ring in the background. It saves the original island, terrain seed, distant block changes and pending water updates. Horizontal travel has no fixed map edge. Build height stays at 68 blocks. Fog limits the view to the loaded area. Loose drops still expire after five minutes. Distant creatures can despawn.
+The simulation keeps an 8 × 8 window of 16-block chunks around you and prepares the next ring in the background. It saves the original island, terrain seed, distant block changes and pending water updates. Horizontal travel has no fixed map edge. Build height stays at 68 blocks. Long views use extra terrain outside the simulation, including your buildings. Loose drops still expire after five minutes. Distant creatures can despawn.
 
 ## Your character
 
-Choose a world to open the character editor on first play. Select skin, hair, eyes, jacket, trousers and hairstyle, then save. Open the editor again from the title or pause menu. Both modes share the appearance, camera preference and horizontal FOV in `~/.ermville/player.dat`.
+Choose a world to open the character editor on first play. Select skin, hair, eyes, jacket, trousers and hairstyle, then save. Open the editor again from the title or pause menu. Both modes share the appearance, camera preference, view distance and horizontal FOV in `~/.ermville/player.dat`.
 
 | Control | Action |
 | --- | --- |
@@ -76,7 +93,8 @@ Choose a world to open the character editor on first play. Select skin, hair, ey
 | Left mouse, right mouse | Hold to mine or attack, place or use a station |
 | E, 1–7, wheel | Open the bag, select a slot, cycle items or recipes |
 | F5 | Switch between the 3D hand and over-the-shoulder view |
-| Escape | Pause, adjust the 60°–120° field of view or edit the character |
+| Escape | Pause, change render distance, adjust the 60°–120° field of view or edit the character |
+| R | Ride or pack the selected vehicle |
 | F3, F4, F6, F11 | Coordinates and stats, graphics presets, sound, fullscreen |
 | M, G | Save and change worlds, toggle flight in Creative |
 
@@ -88,7 +106,7 @@ Follow the trail into the hillside. Look for cows, pigs and worms on the grassla
 
 Creative gives unlimited blocks. Use Space and Shift to climb and descend in flight. Hold Ctrl for fast flight. Middle-click a block to copy it. Water flows down into openings and spreads over solid surfaces. Hold Space while moving towards a bank to climb out.
 
-Each mode saves separately under `~/.ermville`. Existing desktop worlds load automatically. On first save after migration, the game keeps the old file with a `.pre-armor` suffix if a backup does not already exist. Older game versions cannot read upgraded saves. Keep an independent copy of important worlds before upgrading.
+Each mode saves separately under `~/.ermville`. Existing desktop worlds load automatically. On first save after migration, the game keeps the old file with a `.pre-armor` suffix if a backup does not already exist. When saving a vehicle to an existing Frontier world for the first time, the game keeps a separate `.pre-vehicles` backup. Older game versions cannot read upgraded saves. Keep an independent copy of important worlds before upgrading.
 
 <details>
 <summary>Local real estate</summary>
@@ -99,7 +117,7 @@ Each mode saves separately under `~/.ermville`. Existing desktop worlds load aut
 
 ## Rendering
 
-The renderer traces rays directly through the voxel grid in GLSL. This is a programmable OpenGL renderer. It does not invoke NVIDIA RTX hardware APIs. The renderer combines procedurally generated relief maps, soft sunlight, bounce lighting, animated reflections, refraction, underwater caustics and a final edge and glow pass. Instanced geometry draws the character, held tools, drops and wildlife. Auto starts at native resolution and adjusts to target a 16.7 ms frame budget. Max keeps full resolution and quality. Fast reduces both. Performance depends on the GPU and scene.
+The renderer traces rays directly through the voxel grid in GLSL. This is a programmable OpenGL renderer. It does not invoke NVIDIA RTX hardware APIs. The renderer combines relief maps for bark, leaves, grass, mineral fractures, wood grain and sand with soft sunlight, warm reflected light, shadows from nearby torchlight, animated reflections, refraction, underwater caustics and a final edge and glow pass. Instanced geometry draws the character, held tools, drops and wildlife. Auto starts at native resolution and adjusts to target a 16.7 ms frame budget. Max keeps full resolution and quality. Fast reduces both. Performance depends on the GPU and scene.
 
 ## Assets
 

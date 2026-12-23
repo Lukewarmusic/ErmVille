@@ -25,6 +25,7 @@ public final class ErmVille {
     final Path settings=saves.resolve("player.dat");
     Profile previous;
     boolean dragging,dirty,toggleDisplay;
+    int dragId;
     int[] oldX={0},oldY={0},oldW={1600},oldH={900};
     void fullscreen(){
         if(glfwGetWindowMonitor(window)==0){
@@ -58,7 +59,7 @@ public final class ErmVille {
             }else{
                 ui.mx=(int)(x*logicalWidth()/max(1,winWidth[0]));
                 ui.my=(int)(y*720/max(1,winHeight[0]));
-                if(dragging){ui.slider();dirty=true;}
+                if(dragging){ui.slider(dragId);dirty=true;}
             }
         });
         glfwSetMouseButtonCallback(win,(handle,button,state,mods)->{
@@ -70,8 +71,9 @@ public final class ErmVille {
                 }
                 if(button==GLFW_MOUSE_BUTTON_RIGHT){using=state==GLFW_PRESS;placeDelay=0;}
             }else if(button==GLFW_MOUSE_BUTTON_LEFT){
-                dragging=state==GLFW_PRESS&&ui.action()==Hud.FOV;
-                if(dragging){ui.slider();dirty=true;}
+                dragId=ui.action();
+                dragging=state==GLFW_PRESS&&(dragId==Hud.FOV||dragId==Hud.DISTANCE);
+                if(dragging){ui.slider(dragId);dirty=true;}
                 else if(state==GLFW_PRESS)pending=ui.action();
             }
         });
@@ -124,7 +126,10 @@ public final class ErmVille {
         if(ui.screen==Hud.PAUSE)return;
         if(k==GLFW_KEY_E){screen(ui.screen==Hud.BAG?Hud.PLAY:Hud.BAG);return;}
         if(k>=GLFW_KEY_1&&k<=GLFW_KEY_7)select(k-GLFW_KEY_1);
-        if(k==GLFW_KEY_G&&world.creative){world.fly=!world.fly;world.vy=0;}
+        if(k==GLFW_KEY_R&&ui.screen==Hud.PLAY){
+            world.ride.toggle(world);using=mining=false;target=null;progress=0;
+        }
+        if(k==GLFW_KEY_G&&world.creative&&world.ride.id==0){world.fly=!world.fly;world.vy=0;}
         if(k==GLFW_KEY_HOME&&world.creative)world.home();
         if(ui.screen==Hud.BAG){
             if(k==GLFW_KEY_DOWN)scroll(1);
@@ -210,12 +215,13 @@ public final class ErmVille {
             oldX+=oldOriginX-w.frontier.ox;oldZ+=oldOriginZ-w.frontier.oz;
         }
         if(w.hp<oldHP)audio.play(Sound.Cue.HIT);
-        if(w.grounded&&!w.fly){
+        if(w.grounded&&!w.fly&&w.ride.id==0){
             walked+=hypot(w.x-oldX,w.z-oldZ);
             if(walked>1.7){audio.play(Sound.Cue.STEP);walked=0;}
         }
         if(w.picked!=0){w.message("+"+w.pickedCount+"  "+ui.names[w.picked]);w.picked=0;}
         swing-=dt;placeDelay-=dt;
+        if(w.ride.id!=0){progress=0;target=null;return;}
         World.Hit h=w.aim();
         if(target==null||h==null||h.a()!=target.a()||h.b()!=target.b()||h.c()!=target.c())progress=0;
         target=h;
@@ -281,8 +287,11 @@ public final class ErmVille {
         action(Hud.CANCEL);Checks.check(ui.profile.style==1,"cancel appearance");
         ui.cx=640;ui.mx=900;ui.slider();Checks.check(ui.profile.fov==120,"max FOV");
         ui.mx=0;ui.slider();Checks.check(ui.profile.fov==60,"min FOV");
+        ui.slider(Hud.DISTANCE);Checks.check(ui.profile.distance==32,"near horizon");
+        ui.mx=980;ui.slider(Hud.DISTANCE);Checks.check(ui.profile.distance==96,"far horizon");
+        ui.profile.distance=80;
         ui.profile.fov=96;
-        for(String s:List.of("title","creator","survival","drops","backpack","third","pause","creative","night","water","animals","echo","underwater","practice","gear","combat","vision","sling","bat","frontier","ridge","farwest")){
+        for(String s:List.of("title","creator","survival","drops","backpack","third","pause","creative","night","water","animals","echo","underwater","practice","gear","combat","vision","sling","bat","frontier","ridge","farwest","near","panorama","cart","raft")){
             if(s.equals("creator"))screen(Hud.CREATE);
             if(s.equals("survival"))screen(Hud.PLAY);
             if(s.equals("drops")){
@@ -341,6 +350,28 @@ public final class ErmVille {
                 world.x=64.5;world.z=64.5;world.y=45;world.pitch=-.52;world.yaw=.52;
                 ui.debug=true;ui.profile.third=false;
                 screen(Hud.PLAY);
+            }
+            if(s.equals("near")||s.equals("panorama")){
+                world.slot=0;world.pitch=-.32;ui.debug=false;
+                ui.profile.distance=s.equals("near")?32:96;
+            }
+            if(s.equals("cart")||s.equals("raft")){
+                boolean raft=s.equals("raft");
+                world=new World(true,2269051);world.hour=10;world.pitch=-.32;world.yaw=-.52;
+                if(raft){
+                    double best=0;
+                    for(int a=40;a<=85;a++)for(int c=40;c<=85;c++){
+                        for(int b=18;b<29;b++)if(world.get(a,b,c)==11&&world.get(a,b+1,c)==0){
+                            int r=1;
+                            while(r<20&&world.get(a+r,b,c)==11&&world.get(a-r,b,c)==11&&
+                                 world.get(a,b,c+r)==11&&world.get(a,b,c-r)==11)r++;
+                            if(r>best){best=r;world.x=a+.5;world.z=c+.5;world.y=b+1;}
+                        }
+                    }
+                }
+                int id=raft?World.RAFT:World.CART;
+                action(Hud.EQUIP+id);keyDown(GLFW_KEY_R);
+                Checks.check(world.ride.id==id,"ride "+s+" "+world.note);
             }
             draw(2);Renderer.snapshot(ww,wh,dir.resolve(s+".png"));
             if(glGetError()!=GL_NO_ERROR)throw new IllegalStateException("Render failed in "+s);
