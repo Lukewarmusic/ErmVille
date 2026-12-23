@@ -121,7 +121,7 @@ final class CombatChecks {
             &&copy.armor.has(Armor.Perk.VISION)&&copy.wardTimer==12,"gear persists");
         byte[] bytes;
         try(var in=new GZIPInputStream(Files.newInputStream(file))){bytes=in.readAllBytes();}
-        try(var out=new GZIPOutputStream(Files.newOutputStream(file))){out.write(bytes,0,bytes.length-60-29);}
+        try(var out=new GZIPOutputStream(Files.newOutputStream(file))){out.write(bytes,0,bytes.length-60-33);}
         byte[] old=Files.readAllBytes(file);copy=World.load(file,false);
         require(copy.legacy&&copy.armor.protection()==0&&copy.inv[56]==18,"old save");
         copy.save(file);Path backup=tmp.resolve("survival.evm.pre-armor");

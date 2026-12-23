@@ -2,6 +2,20 @@
 
 A desktop voxel sandbox with first-person and third-person cameras. Start in the grasslands, build a shelter and follow the trail into the mine. Creative and Survival each have their own local world.
 
+## Store and ghost update
+
+Start **Test Stores and Ghost.bat** or run `bash start.sh --tour`. **F8** cycles through Walmart, Food Lion, Target and a ghost encounter. Each stop uses a fresh temporary world. Press **M** for the main menu.
+
+| Store | Floor in blocks | Compared with the original 19 × 13 |
+| --- | --- | --- |
+| Walmart | 33 × 37 | 4.9 times the floor area |
+| Target | 31 × 33 | 4.1 times |
+| Food Lion | 27 × 25 | 2.7 times |
+
+Cross the marked parking lot and pass the checkout counters. Search the side aisles and stockroom for five crates per store. In older Cinder Vaults worlds, regions containing edits or the returning player keep their original stores. The first save after upgrading keeps a `.pre-stores` backup if one does not already exist.
+
+Ghosts wear a ragged purple cloak and a bone mask. Watch for orange eyes turning red and the jaw dropping just before an attack.
+
 ## Cinder Vaults
 
 Press **F7** to cycle through a nearby vault entrance, Walmart, Food Lion, Target, a ranger lodge, the Amcor hut and off. Follow the turn and distance readout. Use **F3** for coordinates. The hut sits just west of spawn at X 56, Z 78. Take a raft across the water to reach the other sites.
@@ -10,7 +24,7 @@ Press **F7** to cycle through a nearby vault entrance, Walmart, Food Lion, Targe
 
 Look for **Walmart**, **Food Lion** and **Target** storefronts and smaller ranger lodges. In Survival, right-click the crates with gold latches to transfer their contents to your bag. They can hold supplies, ammunition, silk, iron bars or healing tonics. Each opens once. The taped shipping cartons inside the hut are decorative.
 
-![The three storefronts and a ranger lodge](docs/shops.jpg)
+![The three new storefronts and the interior of Walmart](docs/shops.jpg)
 
 ### Taking on the Cinder King
 

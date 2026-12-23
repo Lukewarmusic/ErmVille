@@ -356,7 +356,7 @@ final class Hud {
             }else if(showHit){
                 boolean ghost=w.lastHit.kind==World.GHOST;
                 int health=Math.max(0,w.lastHit.hp),full=ghost?9:15;
-                int accent=ghost?0x81e7ed:0xffbc71;
+                int accent=ghost?0xffad49:0xffbc71;
                 veil(cx-99,23,198,48,176);
                 text((ghost?"Ghost":"Zombie")+(health==0?" down":""),cx,45,16,PAPER,true);
                 box(cx-84,54,168,6,INK);

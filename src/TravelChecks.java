@@ -50,7 +50,7 @@ final class TravelChecks {
             // Simulate a Hills and Wheels save without the new inventory extension.
             byte[] raw;
             try(var stream=new java.util.zip.GZIPInputStream(Files.newInputStream(save))){raw=stream.readAllBytes();}
-            try(var stream=new java.util.zip.GZIPOutputStream(Files.newOutputStream(save))){stream.write(raw,0,raw.length-29);}
+            try(var stream=new java.util.zip.GZIPOutputStream(Files.newOutputStream(save))){stream.write(raw,0,raw.length-33);}
             World migrated=World.load(save,false);
             check(migrated.get(54,28,76)==57,"keep modified hut footprint");
             migrated.add(World.CART,1);migrated.save(save);

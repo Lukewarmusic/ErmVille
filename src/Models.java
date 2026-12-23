@@ -322,26 +322,30 @@ final class Models {
             return;
         }
         if(k==World.GHOST){
-            int light=e.wind>0?0xffae86:0x9bfffa;
-            int shroud=e.wind>0?0xd869ab:0x5cbbc6;
-            box(0,.605,0,.34,.369,.24,0x4773a4);
-            part(0,.924,0,.373,.31,.289,shroud,-1,0);
-            part(0,1.234,0,.262,.066,.221,light,-1,0);
-            part(0,.895,.293,.277,.239,.018,0x182947,-1,0);
+            // A floating funeral mask in a ragged mantle. The jaw drops before a strike.
+            double charge=e.wind,bob=.025*sin(4*time+e.walk);
+            int cloth=0x392a49,fold=0x604264,voidColor=0x150f21;
+            int ember=charge>0?0xff4826:0xffad49,bone=0xead6ae;
+            box(0,.75+bob,0,.38,.30,.255,cloth);
+            box(0,1.04+bob,-.015,.31,.155,.228,fold);
+            box(0,1.20+bob,-.05,.185,.07,.155,cloth);
+            part(0,.825+bob,.25,.293,.278,.028,voidColor,-1,0);
+            part(0,.91+bob,.293,.223,.156,.034,bone,-1,0);
+            part(0,.735+bob,.293,.145,.066,.034,bone,-1,0);
+            part(0,.746+bob,.335,.038,.05,.01,voidColor,-1,0);
+            part(0,.61+bob-.13*charge,.282,.134,.031,.035,0xbf9c81,-1,0);
             for(int j=-1;j<=1;j+=2){
-                part(j*.124,.928,.322,.048,.083,.014,light,-1,0);
-                part(j*(.41+e.wind*.17),.54+.09*wag,.22,.087,.195,.099,shroud,-1,j*.18);
-                part(j*.338,.99,.02,.054,.164,.254,light,-1,0);
+                part(j*.116,.881+bob,.331,.078,.075,.016,voidColor,-1,0);
+                part(j*.105,.875+bob,.355,.023+.027*charge,.035,.009,ember,-1,0);
+                box(j*.36,.60+bob,0,.129,.105,.19,fold);
+                part(j*(.40+.11*charge),.42+bob+.14*charge,.09,.063,.183,.076,cloth,0,-.38-charge);
+                part(j*.425,.272+bob+.23*charge,.21+.13*charge,.062,.046,.056,bone,0,0);
             }
             for(int i=-2;i<=2;i++){
-                double y=.256+sin(time*4+i)*.083;
-                part(.138*i,y,-.09,.068,.173,.195,i%2==0?shroud:0x537ab2,-1,.3);
+                double wave=sin(4*time+i*1.9),h=.23-.035*abs(i)+.043*wave;
+                part(i*.139,.5-h,-.08,.072,h,.156,i%2==0?fold:cloth,0,.31+.19*wave);
             }
-            for(int i=0;i<5;i++){
-                double t=time*2+i*1.257;
-                double r=.58-.37*e.wind;
-                part(cos(t)*r,.66+.37*sin(t*2),sin(t)*r,.029,.038,.03,light,-1,0);
-            }
+            part(0,.465,.215,.054,.067,.033,ember,-1,0);
             return;
         }
         if(k==3||k==4){box(0,0,0,.04,.04,.29,0xff993d);return;}

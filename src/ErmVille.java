@@ -105,7 +105,28 @@ public final class ErmVille {
         mining=using=looking=false;target=null;progress=0;
         glfwSetInputMode(window,GLFW_CURSOR,mode==Hud.PLAY?GLFW_CURSOR_DISABLED:GLFW_CURSOR_NORMAL);
     }
+    int tour;
+    boolean advanceTour;
+    void nextStop()throws IOException{
+        tour=tour%4+1;
+        if(tour==4){
+            world=World.training();
+            world.entities.removeIf(m->m.kind!=World.GHOST);
+            var ghost=world.entities.getFirst();
+            ghost.x=world.x;ghost.z=world.z-4;ghost.stun=4;
+            world.yaw=0;world.pitch=-.1;
+        }else{
+            world=new World(false,2269051);
+            var lot=VaultChecks.visit(world,tour);
+            world.z+=18;world.hour=10;world.peaceful=true;
+            world.pitch=.135;
+        }
+        screen(Hud.PLAY);
+        world.message((tour==4?"Ghost practice":Sites.names[tour])+"    F8   Next stop     M   Leave tour");
+        world.notice=9;
+    }
     void keyDown(int k){
+        if(k==GLFW_KEY_F8&&tour!=0&&ui.screen==Hud.PLAY){advanceTour=true;return;}
         if(k==GLFW_KEY_F6){world.message(audio.toggle()?"Sound on":"Sound off");return;}
         if(k==GLFW_KEY_F11){toggleDisplay=true;return;}
         if(ui.screen==Hud.CREATE){
@@ -156,6 +177,7 @@ public final class ErmVille {
             }
             case Hud.QUIT -> glfwSetWindowShouldClose(window,true);
             case Hud.SWITCH -> {
+                tour=0;advanceTour=false;
                 if(active!=null)world.save(active);active=null;
                 world=new World(false);world.wildlife(.01);screen(Hud.TITLE);
             }
@@ -272,6 +294,7 @@ public final class ErmVille {
         int frames=0;
         while(!glfwWindowShouldClose(window)){
             glfwPollEvents();
+            if(advanceTour){advanceTour=false;nextStop();}
             if(toggleDisplay){toggleDisplay=false;fullscreen();}
             dimensions();
             if(pending!=-1){int a=pending;pending=-1;action(a);}
@@ -396,6 +419,13 @@ public final class ErmVille {
             target=world.aim();draw(2);Renderer.snapshot(ww,wh,dir.resolve(name+".png"));
             Checks.check(glGetError()==GL_NO_ERROR,"render "+name);
         }
+        for(int i=1;i<=4;i++){
+            nextStop();
+            Checks.check(active==null&&tour==i&&!world.collision(world.x,world.y,world.z),"tour spawn "+i);
+            draw(2);Renderer.snapshot(ww,wh,dir.resolve("tour"+i+".png"));
+        }
+        action(Hud.SWITCH);
+        Checks.check(tour==0&&active==null,"tour exit");
         System.out.println("Graphics checks passed");
     }
     static void initGraphics(boolean test){
@@ -427,7 +457,11 @@ public final class ErmVille {
             glfwMakeContextCurrent(win);glfwSwapInterval(1);GL.createCapabilities();
             System.out.println(TITLE+" on "+glGetString(GL_RENDERER));
             var game=new ErmVille(win);
-            if(test)game.test(Path.of("build","screens"));else game.loop();
+            if(test)game.test(Path.of("build","screens"));
+            else{
+                if(args.length>0&&args[0].equals("--tour"))game.nextStop();
+                game.loop();
+            }
         }finally{
             if(win!=0){Callbacks.glfwFreeCallbacks(win);glfwDestroyWindow(win);}
             glfwTerminate();glfwSetErrorCallback(null).free();

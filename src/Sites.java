@@ -7,9 +7,16 @@ final class Sites {
         GATE=87,WALL=88,STEP=89,BLUE=90,RED=91,WHITE=92,NAVY=93,SHELF=94,CARTON=95,SIGN=96;
     static final int VAULT=0,WALMART=1,FOOD=2,TARGET=3,LODGE=4;
     static final String[] names={"Cinder Vault","Walmart","Food Lion","Target","Ranger lodge","Amcor Specialty Cartons"};
-    record Lot(long x,long z,int y,int type){
+    record Lot(long x,long z,int y,int type,boolean compact){
+        Lot(long x,long z,int y,int type){this(x,z,y,type,false);}
+        int width(){return compact?9:switch(type){case WALMART->16;case TARGET->15;case FOOD->13;default->5;};}
+        int depth(){return compact?6:halfDepth(type);}
+        int approach(){return type==LODGE||compact?9:20;}
         int stairs(){return 16+y-7;}
-        long door(){return z+(type==VAULT?stairs()+2:type==LODGE?4:type==5?2:6);}
+        long door(){return z+(type==VAULT?stairs()+2:depth());}
+    }
+    static int halfDepth(int type){
+        return switch(type){case WALMART->18;case TARGET->16;case FOOD->12;case LODGE->4;default->2;};
     }
     static Lot lot(Terrain t,long x,long z,boolean vault){
         long a=x*64,c=z*64;
@@ -23,7 +30,12 @@ final class Sites {
         long px=a+41+(t.mix(x,z,401)&7),pz=c+13+(t.mix(x,z,402)&31);
         int y=t.height(px,pz);
         if(y<23||y>35||t.unit(x,z,403)>.59)return null;
-        return new Lot(px,pz,max(24,y),1+(int)(t.mix(x,z,404)&3));
+        int type=1+(int)(t.mix(x,z,404)&3);
+        if(type==LODGE)return new Lot(px,pz,max(24,y),type);
+        if(t.compactStores.contains(new Terrain.Chunk(a,c)))return new Lot(px,pz,max(24,y),type,true);
+        // The vault occupies columns 4..27. Keep roof, sidewalk and approach inside 28..63.
+        px=a+45+(px&1);pz=c+21+(pz&3);
+        return new Lot(px,pz,max(24,t.height(px,pz+halfDepth(type)+20)),type);
     }
     static Lot closest(World w,int kind){
         long x=w.worldX(),z=w.worldZ();
@@ -78,11 +90,79 @@ final class Sites {
             Lot lot=lot(t,a,c,k==0);
             if(lot==null)continue;
             int x=(int)(lot.x-chunk.x()),z=(int)(lot.z-chunk.z());
-            if(x< -12||x>27||z>24||z<(k==0?-48:-15))continue;
+            if(k==0){
+                if(x< -8||x>23||z>23||z< -lot.stairs()-6)continue;
+            }else if(x< -lot.width()-1||x>16+lot.width()||z>lot.depth()+16||z< -lot.depth()-lot.approach())continue;
             Sites b=new Sites(data,16,x,z);
-            if(k==0)b.vault(lot);else b.shop(lot);
+            if(k==0)b.vault(lot);
+            else if(lot.type==LODGE||lot.compact)b.shop(lot);
+            else b.market(lot);
         }
     }
+    void market(Lot lot){
+        int y=lot.y,w=lot.width(),d=lot.depth(),t=lot.type;
+        int trim=t==TARGET?RED:t==FOOD?NAVY:BLUE;
+        int high=t==FOOD?6:8;
+        // Foundation, glazed front, inset entrance and portico.
+        box(-w-1,y+1,-d-1,w+1,61,d+lot.approach(),0);
+        box(-w,max(12,y-14),-d,w,y-1,d+lot.approach(),3);
+        for(int side:new int[]{-w,w})box(side,13,-d,side,y-1,d+lot.approach(),3);
+        box(-w,13,-d,w,y-1,-d,3);
+        box(-w,y,-d,w,y,d+4,59);
+        box(-w,y+1,-d,w,y+high,d,WHITE);
+        box(1-w,y+1,1-d,w-1,y+high,d-1,0);
+        box(-w-1,y+high,-d-1,w+1,y+high,d+1,62);
+        box(-w,y+1,d,w,y+high,d,trim);
+        box(1-w,y+2,d,w-1,y+4,d,58);
+        box(-w,y+5,d,w,y+5,d,t==TARGET?WHITE:trim);
+        box(-2,y+1,d,2,y+4,d,0);
+        box(-5,y+5,d+1,5,y+5,d+3,WHITE);
+        box(-5,y+6,d+1,5,y+high+1,d+1,trim);
+        box(-3,y+6,d+2,3,y+6,d+3,trim);
+        sign(y+6,d+3,t-1);
+        if(t==FOOD){
+            for(int x=-w;x<=w;x++)box(x,y+5,d+1,x,y+5,d+3,x%2==0?WHITE:BLUE);
+        }else if(t==WALMART){
+            box(-4,y+high+2,d,4,y+high+2,d+1,BLUE);
+            box(-2,y+high+3,d,2,y+high+3,d+1,BLUE);
+        }else for(int x:new int[]{-8,-5,-3,3,5,8})put(x,y+1,d+4,RED);
+        // A cart-sized forecourt with painted bays and a pedestrian crossing.
+        box(-w,y,d+5,w,y,d+lot.approach(),62);
+        for(int side:new int[]{-1,1}){
+            for(int x=4;x<=w;x+=4)box(side*x,y,d+6,side*x,y,d+11,WHITE);
+            box(side*(w-1),y+1,d+6,side*(w-1),y+5,d+6,trim);
+            put(side*(w-1),y+6,d+6,37);
+        }
+        for(int z=d+6;z<=d+16;z+=2)box(-2,y,z,2,y,z,WHITE);
+        // Cross aisle, back stockroom, wide centre path and two banks of registers.
+        int rear=5-d;
+        box(1-w,y+1,rear,w-1,y+4,rear,WHITE);
+        box(-2,y+1,rear,2,y+3,rear,0);
+        box(-w+1,y+1,1-d,w-1,y+2,1-d,SHELF);
+        put(0,y+1,2-d,BOX);put(1,y+1,2-d,CARTON);
+        for(int side:new int[]{-1,1}){
+            box(side*5,y+1,d+3,side*5,y+4,d+3,trim);
+            put(side*3,y+5,d+3,37);
+            for(int x=3;x<w;x+=4){
+                int a=side*x;
+                box(a,y+1,d,a,y+4,d,trim);
+                box(a,y+1,rear+3,a,y+2,-1,SHELF);
+                box(a,y+1,3,a,y+2,d-6,SHELF);
+                box(a,y+1,d-4,a,y+1,d-2,trim);
+                put(a,y+2,d-3,CARTON);
+                box(a,y+1,2-d,a,y+1+x%3,2-d,CARTON);
+            }
+            for(int z=3-d;z<d-1;z+=6){
+                box(side*w,y+3,z,side*w,y+4,z+2,58);
+                box(side*(w-1),y+1,z,side*(w-1),y+2,z+2,SHELF);
+            }
+            put(side*(w-2),y+1,1,BOX);
+            put(side*6,y+1,rear+1,BOX);
+        }
+        for(int x=-10;x<=10;x+=5)for(int z=2-d;z<d-1;z+=6)
+            box(x,y+high,z,x,y+high,z+2,37);
+    }
+    // Also reproduces the exact original shop in edited Cinder Vaults regions.
     void shop(Lot lot){
         int y=lot.y,t=lot.type;
         boolean cabin=t==LODGE;

@@ -27,7 +27,8 @@ final class VaultChecks {
         w.pitch=-.12;
         switch(name){
             case "hut"->{w.x+=1.6;w.z+=4.95;w.y+=.62;w.yaw=.30;}
-            case "aisle"->{w.z-=.58;w.pitch=-.18;}
+            case "aisle"->{w.z-=2;w.pitch=-.05;}
+            case "food","walmart","target"->{w.z+=15;w.y+=4;w.pitch=-.095;}
             case "gate"->{w.y=8;w.z=lot.z()-w.frontier.oz+15.6;w.wildlife(.01);w.notice=0;}
             case "king","treasure"->{
                 arena(w,lot);w.pitch=-.19;w.notice=0;
@@ -82,17 +83,48 @@ final class VaultChecks {
         check(w.get((int)(lot.x()-w.frontier.ox),8,(int)(lot.z()-w.frontier.oz)-7)==Sites.RELIC
             &&strikes>=10&&w.hp>0,"winnable fight with combat controls");
     }
+    static void oldMarket(Path save)throws Exception{
+        World w=new World(false,2269051);
+        var current=Sites.closest(w,Sites.WALMART);
+        var region=new Terrain.Chunk(current.x()&-64L,current.z()&-64L);
+        w.frontier.terrain=new Terrain(2269051,Set.of(),Set.of(region));
+        var old=visit(w,Sites.WALMART);
+        int x=(int)w.x,z=(int)(old.z()-w.frontier.oz)-4;
+        check(old.compact()&&Vault.open(w,Checks.block(w,x,old.y()+1,z)),"old shop crate");
+        w.home();w.save(save);
+        // Recreate a Cinder Vaults file without the compact region list.
+        byte[] bytes;
+        try(var in=new java.util.zip.GZIPInputStream(Files.newInputStream(save))){bytes=in.readAllBytes();}
+        bytes[bytes.length-49]=64;
+        try(var out=new java.util.zip.GZIPOutputStream(Files.newOutputStream(save))){out.write(bytes,0,bytes.length-20);}
+        w=World.load(save,false);
+        check(w.oldStores,"detect earlier store version");
+        w.save(save);
+        w=World.load(save,false);
+        check(visit(w,Sites.WALMART).equals(old)&&w.get(x,old.y()+1,z)==Sites.EMPTY,"old crate and site retained");
+        check(!Sites.closest(w,Sites.TARGET).compact(),"new store elsewhere");
+        Files.delete(save.resolveSibling(save.getFileName()+".pre-stores"));
+        Files.delete(save);
+    }
     static void run()throws Exception{
         patches();battle();
         Path dir=Files.createTempDirectory("erm-vault"),save=dir.resolve("test.evm");
+        oldMarket(save);
         World w=new World(false,2269051);
         check(w.get(56,28,78)==Sites.SIGN+17,"Amcor sign");
         for(int kind=1;kind<=4;kind++){
             var lot=visit(w,kind);
             int x=(int)w.x,z=(int)(lot.z()-w.frontier.oz);
-            int d=kind==4?4:6;
+            int d=lot.depth();
             check(w.get(x,lot.y()+1,z+d)==0,"store door");
-            if(kind!=4)check(w.get(x,lot.y()+5,z+d+1)==Sites.SIGN+5*(kind-1)+2,"sign "+kind);
+            if(kind!=4){
+                check(w.get(x,lot.y()+6,z+d+3)==Sites.SIGN+5*(kind-1)+2,"sign "+kind);
+                for(int i=-lot.width();i<=lot.width();i++)for(int j=-d;j<=d;j++)
+                    check(w.get(x+i,lot.y(),z+j)==59,"contiguous shop floor");
+                for(int j=d+4;j>2-d;j--)for(int h=1;h<=2;h++)
+                    check(w.get(x,lot.y()+h,z+j)==0,"walk to stockroom");
+                check(w.get(x+lot.width()-2,lot.y()+1,z+1)==Sites.BOX,"side crate");
+            }
             var box=Checks.block(w,x,lot.y()+1,z+2-d);
             check(box.id()==Sites.BOX&&Vault.open(w,box),"store loot");
             int n=Arrays.stream(w.inv).sum();

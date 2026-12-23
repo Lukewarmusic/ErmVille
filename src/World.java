@@ -10,7 +10,7 @@ final class World {
     static final int ROCK=41,SLING=42,BAT=43,HAMMER=44;
     static final int CART=68,RAFT=69;
     final Vault vault=new Vault();
-    boolean oldSites;
+    boolean oldSites,oldStores;
     final Ride ride=new Ride();
     static final int ZOMBIE=10,GHOST=11,SHOT=12;
     final Armor armor=new Armor();
@@ -636,15 +636,17 @@ final class World {
             out.writeInt(mitigation);out.writeDouble(max(0,wardTimer));
             frontier.write(out);
             // Keep the original inventory layout. Portable vehicles are always packed on load.
-            out.writeByte(64|(creative?0:inv[CART]+2*inv[RAFT]));
+            out.writeByte(68|(creative?0:inv[CART]+2*inv[RAFT]));
             for(int id=Vault.STAR;id<inv.length;id++)out.writeInt(inv[id]);
             out.writeInt(frontier.terrain.protectedRegions.size());
             for(var region:frontier.terrain.protectedRegions){out.writeLong(region.x());out.writeLong(region.z());}
+            out.writeInt(frontier.terrain.compactStores.size());
+            for(var region:frontier.terrain.compactStores){out.writeLong(region.x());out.writeLong(region.z());}
         }
-        if(oldSites&&Files.exists(path)){
-            Path backup=path.resolveSibling(path.getFileName()+(legacy?".pre-armor":".pre-vaults"));
+        if((oldSites||oldStores)&&Files.exists(path)){
+            Path backup=path.resolveSibling(path.getFileName()+(legacy?".pre-armor":oldStores?".pre-stores":".pre-vaults"));
             if(!Files.exists(backup))Files.copy(path,backup);
-            oldSites=legacy=false;
+            oldSites=oldStores=legacy=false;
         }
         try{Files.move(tmp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
         catch(AtomicMoveNotSupportedException e){Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING);}
@@ -703,7 +705,7 @@ final class World {
                         throw new IOException("Invalid armor data");
                     w.frontier.read(in);
                     int vehicles=in.read();
-                    if(vehicles>=64&&vehicles<=67){
+                    if(vehicles>=64&&vehicles<=71){
                         w.oldSites=false;
                         for(int id=Vault.STAR;id<w.inv.length;id++){
                             w.inv[id]=in.readInt();
@@ -713,7 +715,18 @@ final class World {
                         if(count<0||count>1000000)throw new IOException("Invalid region count");
                         var keep=new HashSet<Terrain.Chunk>();
                         for(int i=0;i<count;i++)keep.add(new Terrain.Chunk(in.readLong(),in.readLong()));
-                        w.frontier.terrain=new Terrain(w.frontier.terrain.seed,keep);
+                        var compact=new HashSet<Terrain.Chunk>();
+                        if(vehicles<68){
+                            w.oldStores=true;
+                            for(var key:w.frontier.edits.keySet())
+                                compact.add(new Terrain.Chunk(key.x()&-64L,key.z()&-64L));
+                            compact.add(new Terrain.Chunk(w.worldX()&-64L,w.worldZ()&-64L));
+                        }else{
+                            int nStores=in.readInt();
+                            if(nStores<0||nStores>1000000)throw new IOException("Invalid shop region count");
+                            for(int i=0;i<nStores;i++)compact.add(new Terrain.Chunk(in.readLong(),in.readLong()));
+                        }
+                        w.frontier.terrain=new Terrain(w.frontier.terrain.seed,keep,compact);
                         vehicles&=3;
                     }else if(vehicles!=-1&&(creative||vehicles<1||vehicles>3))throw new IOException("Invalid vehicle data");
                     if(in.read()!=-1)throw new IOException("Unexpected world data");

@@ -9,7 +9,7 @@ final class Terrain {
         boolean original(){return x>=0&&z>=0&&x<World.N&&z<World.N;}
     }
     final long seed;
-    final Set<Chunk> protectedRegions;
+    final Set<Chunk> protectedRegions,compactStores;
     int capacity=160;
     private static final ExecutorService worker=Executors.newSingleThreadExecutor(
             Thread.ofPlatform().daemon().name("ErmVille terrain").factory());
@@ -20,7 +20,10 @@ final class Terrain {
         }
     };
     Terrain(long seed){this(seed,Set.of());}
-    Terrain(long seed,Set<Chunk> keep){this.seed=seed;protectedRegions=Set.copyOf(keep);}
+    Terrain(long seed,Set<Chunk> keep){this(seed,keep,Set.of());}
+    Terrain(long seed,Set<Chunk> keep,Set<Chunk> compact){
+        this.seed=seed;protectedRegions=Set.copyOf(keep);compactStores=Set.copyOf(compact);
+    }
     static int index(int x,int y,int z){return x+SIZE*z+AREA*y;}
     void resize(int limit){
         capacity=limit;
