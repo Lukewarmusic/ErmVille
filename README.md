@@ -2,6 +2,16 @@
 
 A desktop voxel sandbox with first-person and third-person cameras. Start in the grasslands, build a shelter and follow the trail into the mine. Creative and Survival each have their own local world.
 
+## Survival objectives
+
+Press **O** during play or choose **Esc → Objectives**. The guide starts on and remembers your preference. It stays out of Creative, combat practice and the store tour.
+
+The upper-right panel shows the next action and material counts. Follow it from collecting logs to making tools, smelting iron and finding a Cinder Vault with **F7**. Taking a shortcut works too. Inside the vault, the panel tracks defeated guards and warns you about the King's attacks. Claim the purple chest after the fight to finish the guide. Your world stays open for building and exploration.
+
+Existing Survival saves use your current inventory and vault progress. No restart is needed.
+
+![The Survival objective tracker at spawn](docs/objectives.jpg)
+
 ## Store and ghost update
 
 Start **Test Stores and Ghost.bat** or run `bash start.sh --tour`. **F8** cycles through Walmart, Food Lion, Target and a ghost encounter. Each stop uses a fresh temporary world. Press **M** for the main menu.
@@ -136,6 +146,7 @@ Choose a world to open the character editor on first play. Select skin, hair, ey
 | Space, Ctrl | Jump or swim up, dive down |
 | Left mouse, right mouse | Hold to mine or attack, place or use a station |
 | E, 1–7, wheel | Open the bag, select a slot, cycle items or recipes |
+| O | Show or hide Survival objectives |
 | F7 | Cycle survey destinations or switch the locator off |
 | F5 | Switch between the 3D hand and over-the-shoulder view |
 | Escape | Pause, change render distance, adjust the 60°–120° field of view or edit the character |

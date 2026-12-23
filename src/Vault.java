@@ -6,7 +6,8 @@ final class Vault {
     static final int BOSS=13, LIFE=108;
     static final int STAR=70,CRYSTAL=71,SABER=72,ARBALEST=73,PICK=74,TONIC=75;
     static final String[] ITEMS={"Starsteel","Ember crystal","Sunflare saber","Frost arbalest","Starsteel pickaxe","Ember tonic"};
-    Sites.Lot site,waypoint,candidate;
+    Sites.Lot site,waypoint,candidate,lootSite;
+    boolean checkedLoot;
     long regionX=Long.MIN_VALUE,regionZ=Long.MIN_VALUE;
     Sites.Lot nearby(World w){
         long x=floorDiv(w.worldX(),64L),z=floorDiv(w.worldZ(),64L);
@@ -127,6 +128,7 @@ final class Vault {
         }
     }
     void defeat(World w){
+        lootSite=site;checkedLoot=true;
         int a=x(w),c=z(w);
         w.set(a,7,c,63);w.set(a,8,c-7,Sites.RELIC);
         for(var e:w.entities)if(e.bound)e.hp=0;

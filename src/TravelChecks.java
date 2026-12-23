@@ -61,6 +61,10 @@ final class TravelChecks {
             check(loaded.ride.id==0&&loaded.item()==World.RAFT&&Arrays.equals(w.inv,loaded.inv),"packed on reload");
             Profile p=new Profile();p.distance=96;p.save(profile);
             check(Profile.load(profile).copy().distance==96,"saved horizon");
+            p.objectives=false;p.save(profile);
+            check(!Profile.load(profile).copy().objectives,"objectives stay hidden");
+            Files.write(profile,Arrays.copyOf(Files.readAllBytes(profile),10));
+            check(Profile.load(profile).objectives&&Profile.load(profile).distance==96,"old profile guide default");
             Files.write(profile,Arrays.copyOf(Files.readAllBytes(profile),9));
             check(Profile.load(profile).distance==80,"old profile default");
         }finally{Files.deleteIfExists(save);Files.deleteIfExists(profile);Files.deleteIfExists(dir);}

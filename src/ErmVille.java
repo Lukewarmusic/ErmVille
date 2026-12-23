@@ -108,7 +108,7 @@ public final class ErmVille {
     int tour;
     boolean advanceTour;
     void nextStop()throws IOException{
-        tour=tour%4+1;
+        tour=tour%4+1;ui.tour=true;
         if(tour==4){
             world=World.training();
             world.entities.removeIf(m->m.kind!=World.GHOST);
@@ -126,6 +126,8 @@ public final class ErmVille {
         world.notice=9;
     }
     void keyDown(int k){
+        if(k==GLFW_KEY_O&&(ui.screen==Hud.PLAY||ui.screen==Hud.PAUSE)
+                &&!world.creative&&!world.training&&tour==0){toggleObjectives();return;}
         if(k==GLFW_KEY_F8&&tour!=0&&ui.screen==Hud.PLAY){advanceTour=true;return;}
         if(k==GLFW_KEY_F6){world.message(audio.toggle()?"Sound on":"Sound off");return;}
         if(k==GLFW_KEY_F11){toggleDisplay=true;return;}
@@ -159,10 +161,15 @@ public final class ErmVille {
             if(k==GLFW_KEY_UP)scroll(-1);
         }
     }
+    void toggleObjectives(){
+        ui.profile.objectives=!ui.profile.objectives;dirty=true;
+        if(ui.screen==Hud.PLAY&&!ui.profile.objectives)world.message("Objectives hidden    O to show");
+    }
     void action(int a)throws IOException{
         if(a>=0&&a!=Hud.MAKE)audio.play(Sound.Cue.CLICK);
         switch(a){
             case Hud.PRACTICE -> {world=World.training();active=null;screen(Hud.PLAY);}
+            case Hud.OBJECTIVES -> toggleObjectives();
             case Hud.GEAR -> ui.gear=!ui.gear;
             case Hud.SURVIVAL,Hud.CREATIVE -> {
                 if(!ui.profile.created){openEditor(a);return;}
@@ -177,7 +184,7 @@ public final class ErmVille {
             }
             case Hud.QUIT -> glfwSetWindowShouldClose(window,true);
             case Hud.SWITCH -> {
-                tour=0;advanceTour=false;
+                tour=0;advanceTour=false;ui.tour=false;
                 if(active!=null)world.save(active);active=null;
                 world=new World(false);world.wildlife(.01);screen(Hud.TITLE);
             }
@@ -327,7 +334,14 @@ public final class ErmVille {
         ui.profile.fov=96;
         for(String s:List.of("title","creator","survival","drops","backpack","third","pause","creative","night","water","animals","echo","underwater","practice","gear","combat","vision","sling","bat","frontier","ridge","farwest","near","panorama","cart","raft")){
             if(s.equals("creator"))screen(Hud.CREATE);
-            if(s.equals("survival"))screen(Hud.PLAY);
+            if(s.equals("survival")){
+                screen(Hud.PLAY);draw(1);
+                Checks.check(ui.goal!=null,"objective visible");
+                keyDown(GLFW_KEY_O);draw(1);
+                Checks.check(ui.goal==null,"objective hidden");
+                screen(Hud.PAUSE);action(Hud.OBJECTIVES);screen(Hud.PLAY);
+                world.notice=0;
+            }
             if(s.equals("drops")){
                 world.drop(5,1,64.7,26.25,76);world.add(5,3);world.add(15,5);world.add(46,2);
                 world.add(28,1);world.equip(28);world.pitch=-.35;

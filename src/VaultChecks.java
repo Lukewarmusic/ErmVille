@@ -15,10 +15,12 @@ final class VaultChecks {
         int c=(int)(lot.z()-w.frontier.oz);
         w.z=c+14.5;w.y=8;w.wildlife(.01);
         check(w.entities.stream().filter(e->e.bound).count()==3,"guards spawn");
+        check(Objective.next(w).task().contains("guards"),"guard objective");
         for(var e:w.entities)if(e.bound)w.strike(e,50);
         w.wildlife(.01);check(w.get((int)w.x,8,c+8)==0,"guards open door");
         w.z=c+6.5;w.wildlife(.01);
         check(w.vault.boss!=null,"boss spawn");
+        check(Objective.next(w).task().contains("King"),"boss objective");
     }
     static World picture(String name)throws Exception{
         World w=new World(false,2269051);w.hour=10;
@@ -106,7 +108,49 @@ final class VaultChecks {
         Files.delete(save.resolveSibling(save.getFileName()+".pre-stores"));
         Files.delete(save);
     }
+    static void guide()throws Exception{
+        World w=new World(false,2269051);
+        check(Objective.next(w).task().endsWith("0 / 3"),"start with three logs");
+        w.add(7,1);w.add(9,2);
+        check(Objective.next(w).icon()==15,"mixed logs");
+        for(int i=0;i<3;i++)Checks.craft(w,0);
+        check(Objective.next(w).icon()==16,"bench");
+        Checks.craft(w,1);
+        check(Objective.next(w).task().startsWith("Place"),"place bench");
+        w.set(62,26,77,16);w.add(16,-1);
+        check(Objective.next(w).icon()==46,"sticks");
+        Checks.craft(w,2);
+        check(Objective.next(w).icon()==28,"wood pick");
+        Checks.craft(w,4);
+        check(Objective.next(w).icon()==3,"stone");
+        w.add(3,11);
+        check(Objective.next(w).icon()==31,"stone pick");
+        Checks.craft(w,7);
+        check(Objective.next(w).icon()==13,"iron ore");
+        w.add(13,3);
+        check(Objective.next(w).icon()==12,"coal");
+        w.add(12,3);
+        check(Objective.next(w).icon()==55,"kiln");
+        Checks.craft(w,11);w.set(63,26,77,55);w.add(55,-1);
+        for(int i=0;i<3;i++){
+            check(Objective.next(w).icon()==56,"smelt");
+            Checks.craft(w,12);
+        }
+        w.add(46,4);
+        check(Objective.next(w).icon()==34,"iron pick");
+        Checks.craft(w,13);
+        check(Objective.next(w).icon()==3,"hammer stone");w.add(3,5);
+        check(Objective.next(w).icon()==World.HAMMER,"hammer");
+        Checks.craft(w,23);
+        check(Objective.next(w).task().startsWith("Find"),"survey advice");
+        w.vault.locate(w);
+        check(Objective.next(w).task().startsWith("Reach"),"survey route");
+        w.peaceful=true;
+        check(Objective.next(w).equals(Objective.peaceful()),"peaceful hint");
+        check(Objective.next(new World(true))==null&&Objective.next(World.training())==null,"survival only");
+    }
     static void run()throws Exception{
+        guide();
         patches();battle();
         Path dir=Files.createTempDirectory("erm-vault"),save=dir.resolve("test.evm");
         oldMarket(save);
@@ -149,10 +193,14 @@ final class VaultChecks {
         check(w.vault.enraged&&w.entities.stream().filter(e->e.bound).count()==3,"second phase");
         w.strike(w.vault.boss,100);w.wildlife(.01);
         check(w.get(x,8,z-7)==Sites.RELIC&&w.mine(ore),"veins unlocked");
+        check(Objective.next(w).task().startsWith("Claim"),"chest objective");
+        w.save(save);w=World.load(save,false);
+        check(Objective.next(w).task().startsWith("Claim"),"unclaimed relic after reload");
         var chest=Checks.block(w,x,8,z-7);
         check(Vault.open(w,chest)&&!Vault.open(w,chest),"claim once");
         int weapon=w.item();check(weapon==Vault.SABER||weapon==Vault.ARBALEST,"rare item");
         w.save(save);w=World.load(save,false);w.wildlife(.01);
+        check(Objective.next(w)==Objective.COMPLETE,"relic completion after reload");
         check(w.item()==weapon&&w.vault.boss==null&&w.get(x,8,z-7)==Sites.EMPTY&&w.get(x+2,8,z-7)==0,"clear persisted");
         check(w.inv[Vault.STAR]==2&&w.inv[Vault.CRYSTAL]==2,"ore persisted");
         w.add(23,1);Checks.craft(w,31);check(w.inv[Vault.TONIC]>=2,"tonic");

@@ -12,7 +12,7 @@ final class Hud {
     static final int PLAY=0,TITLE=1,PAUSE=2,BAG=3,CREATE=4;
     static final int SURVIVAL=1,CREATIVE=2,RESUME=3,SWITCH=4,QUIT=5,QUALITY=6,PEACE=7,HOME=8,
                      EDIT=9,ACCEPT=10,CANCEL=11,HAIR=12,FOV=13,VIEW=14,MAKE=15,
-                     FILTER=16,GEAR=17,PRACTICE=18,DISTANCE=19,PERK=40,EQUIP=100,CRAFT=200,SWATCH=300;
+                     FILTER=16,GEAR=17,PRACTICE=18,DISTANCE=19,OBJECTIVES=20,PERK=40,EQUIP=100,CRAFT=200,SWATCH=300;
     static final int INK=0x131e24,PAPER=0xfff4d2,MINT=0xbbe283,GOLD=0xffcf71,MUTED=0xb4c4bb;
     final BufferedImage sheet;
     final String[] names;
@@ -22,6 +22,21 @@ final class Hud {
     int width,cx,mx,my,recipe,screen=TITLE,hover,lastHash;
     boolean debug,ready,gear;
     Profile profile=new Profile();
+    boolean tour;
+    Objective goal;
+    long refreshAt;
+    void objectivePanel(int y){
+        int x=width-352;
+        boolean done=goal==Objective.COMPLETE;
+        int color=done?MINT:GOLD;
+        veil(x,y,335,90,205);
+        box(x,y,4,90,color);
+        icon(goal.icon(),x+13,y+14,36);
+        text(done?"JOURNEY COMPLETE":"NEXT OBJECTIVE",x+60,y+22,13,color,false);
+        text("O  Hide",x+299,y+22,12,MUTED,true);
+        text(goal.task(),x+60,y+47,17,PAPER,false);
+        text(goal.hint(),x+16,y+74,14,0xd6e5df,false);
+    }
     Hud()throws IOException{
         try(var in=World.asset("items.png")){sheet=ImageIO.read(in);}
         try(var in=World.asset("names.txt")){names=Arrays.copyOf(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8).split("\\R"),76);}
@@ -106,7 +121,9 @@ final class Hud {
         option(w.creative?HOME:PEACE,x,450,390,w.creative?"Return to spawn":"Peaceful    "+(w.peaceful?"On":"Off"),1);
         option(SWITCH,x,510,390,w.training?"Leave practice":"Save and change world",16);
         option(QUIT,x,570,390,w.training?"Exit":"Save and exit",15);
-        text("F3   Stats     F7   Survey     F11   Fullscreen",cx,663,15,MUTED,true);
+        if(!w.creative&&!w.training&&!tour)
+            option(OBJECTIVES,x,630,390,"Objectives    "+(profile.objectives?"On":"Off")+"    [O]",24);
+        else text("F3   Stats     F7   Survey     F11   Fullscreen",cx,663,15,MUTED,true);
     }
     void range(int x,int y,int id,String name,String value,int at){
         text(name,x,y,18,PAPER,false);text(value,x+330,y,17,GOLD,true);
@@ -282,7 +299,15 @@ final class Hud {
         var boss=w.vault.boss;
         String bearing=w.vault.bearing(w);
         boolean danger=boss!=null&&boss.wind>0;
-        int hash=Objects.hash(boss==null?0:boss.hp,danger,bearing,w.vault.prompt,showHit?31*w.lastHit.kind+w.lastHit.hp:-1,w.hitTime>1.77,width,screen,recipe,ready,gear,w.armor.revision,w.training,w.ride.id,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.distance,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
+        if(screen!=PLAY||!profile.objectives||w.creative||w.training||tour)goal=null;
+        else{
+            // Throttle crafting station searches and reuse the HUD until the text changes.
+            long now=System.nanoTime();
+            if(goal==null||lastHash==-1||now>=refreshAt){
+                goal=Objective.next(w);refreshAt=now+200_000_000L;
+            }
+        }
+        int hash=Objects.hash(goal,profile.objectives,boss==null?0:boss.hp,danger,bearing,w.vault.prompt,showHit?31*w.lastHit.kind+w.lastHit.hp:-1,w.hitTime>1.77,width,screen,recipe,ready,gear,w.armor.revision,w.training,w.ride.id,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.distance,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
             w.notice>0?w.note:"",Arrays.hashCode(w.inv),Arrays.hashCode(w.bar),r.preset,debug?fps:-1,
             debug?w.worldX():0,debug?(int)w.y:0,debug?w.worldZ():0,(int)(progress*12),swing);
         if(img!=null&&lastHash==hash)return null;
@@ -340,8 +365,10 @@ final class Hud {
             veil(cx-2,349,5,23,123);veil(cx-11,358,23,5,123);
             box(cx-1,351,3,19,0xffffff);box(cx-9,359,19,3,0xffffff);
             }
+            int rightTop=boss!=null?132:(showHit||w.training||w.ride.id!=0?80:18);
+            if(goal!=null){objectivePanel(rightTop);rightTop+=96;}
             if(!bearing.isEmpty()){
-                veil(width-333,65,316,33,189);text(bearing,width-175,87,15,MINT,true);
+                veil(width-352,rightTop,335,33,189);text(bearing,width-185,rightTop+22,15,MINT,true);
             }
             if(!w.vault.prompt.isEmpty()&&w.notice<=0){
                 veil(cx-192,545,384,32,177);text(w.vault.prompt,cx,567,16,GOLD,true);
