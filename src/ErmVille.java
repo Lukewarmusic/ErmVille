@@ -101,7 +101,7 @@ public final class ErmVille {
         }
     }
     void screen(int mode){
-        audio.menu=mode==Hud.TITLE||mode==Hud.CREATE&&returnScreen==Hud.TITLE;
+        audio.menu=mode==Hud.TITLE||mode==Hud.NEW_WORLD||mode==Hud.CREATE&&(returnScreen==Hud.TITLE||returnScreen==Hud.NEW_WORLD);
         ui.screen=mode;ui.recipe=0;ui.gear=ui.ready=dragging=false;ui.buttons.clear();ui.lastHash=-1;
         mining=using=looking=false;target=null;progress=0;
         glfwSetInputMode(window,GLFW_CURSOR,mode==Hud.PLAY?GLFW_CURSOR_DISABLED:GLFW_CURSOR_NORMAL);
@@ -137,6 +137,10 @@ public final class ErmVille {
             if(k==GLFW_KEY_ENTER)pending=Hud.ACCEPT;
             return;
         }
+        if(ui.screen==Hud.NEW_WORLD){
+            if(k==GLFW_KEY_ESCAPE)pending=Hud.BACK;
+            return;
+        }
         if(k==GLFW_KEY_F5&&ui.screen!=Hud.TITLE)view();
         if(k==GLFW_KEY_F4){renderer.cycle();world.message("Graphics   "+renderer.mode());}
         if(k==GLFW_KEY_F3)ui.debug=!ui.debug;
@@ -167,17 +171,32 @@ public final class ErmVille {
         ui.profile.objectives=!ui.profile.objectives;dirty=true;
         if(ui.screen==Hud.PLAY&&!ui.profile.objectives)world.message("Objectives hidden    O to show");
     }
+    static World freshWorld(Path path,boolean creative)throws IOException{
+        World fresh=new World(creative);
+        if(Files.exists(path)){
+            Path dir=Files.createDirectories(path.resolveSibling("backups"));
+            Files.copy(path,dir.resolve((creative?"creative-":"survival-")+System.currentTimeMillis()+".evm"));
+        }
+        fresh.save(path);
+        return fresh;
+    }
     void action(int a)throws IOException{
         if(a>=0&&a!=Hud.MAKE)audio.play(Sound.Cue.CLICK);
         switch(a){
             case Hud.PRACTICE -> {world=World.training();active=null;screen(Hud.PLAY);}
             case Hud.OBJECTIVES -> toggleObjectives();
             case Hud.GEAR -> ui.gear=!ui.gear;
-            case Hud.SURVIVAL,Hud.CREATIVE -> {
+            case Hud.NEW -> {ui.saveFailed=false;screen(Hud.NEW_WORLD);}
+            case Hud.BACK -> screen(Hud.TITLE);
+            case Hud.SURVIVAL,Hud.CREATIVE,Hud.FRESH_SURVIVAL,Hud.FRESH_CREATIVE -> {
                 if(!ui.profile.created){openEditor(a);return;}
-                boolean creative=a==Hud.CREATIVE;
+                boolean creative=a==Hud.CREATIVE||a==Hud.FRESH_CREATIVE;
                 Path path=saves.resolve(creative?"creative.evm":"survival.evm");
-                world=World.load(path,creative);active=path;
+                if(a==Hud.FRESH_SURVIVAL||a==Hud.FRESH_CREATIVE){
+                    try{world=freshWorld(path,creative);}
+                    catch(IOException e){ui.saveFailed=true;ui.lastHash=-1;System.err.println(e);return;}
+                }else world=World.load(path,creative);
+                active=path;
                 world.encounter(java.util.concurrent.ThreadLocalRandom.current().nextInt(100));
                 screen(Hud.PLAY);
                 world.frontier.prefetch();
@@ -326,6 +345,9 @@ public final class ErmVille {
     }
     void test(Path dir)throws Exception{
         Files.createDirectories(dir);renderer.scale=1;
+        draw(1);Renderer.snapshot(ww,wh,dir.resolve("main-menu.png"));
+        action(Hud.NEW);draw(1);Renderer.snapshot(ww,wh,dir.resolve("new-world.png"));
+        action(Hud.BACK);
         action(Hud.EDIT);action(Hud.SWATCH+24);action(Hud.HAIR);
         Checks.check(ui.profile.palette[2]==4&&ui.profile.style==2,"change appearance");
         action(Hud.CANCEL);Checks.check(ui.profile.style==1,"cancel appearance");

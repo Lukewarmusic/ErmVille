@@ -9,7 +9,9 @@ final class Hud {
     record Button(int x,int y,int w,int h,int action) {
         boolean contains(int a,int b){return a>=x&&b>=y&&a<x+w&&b<y+h;}
     }
-    static final int PLAY=0,TITLE=1,PAUSE=2,BAG=3,CREATE=4;
+    static final int PLAY=0,TITLE=1,PAUSE=2,BAG=3,CREATE=4,NEW_WORLD=5;
+    static final int NEW=21,FRESH_SURVIVAL=22,FRESH_CREATIVE=23,BACK=24;
+    boolean saveFailed;
     static final int SURVIVAL=1,CREATIVE=2,RESUME=3,SWITCH=4,QUIT=5,QUALITY=6,PEACE=7,HOME=8,
                      EDIT=9,ACCEPT=10,CANCEL=11,HAIR=12,FOV=13,VIEW=14,MAKE=15,
                      FILTER=16,GEAR=17,PRACTICE=18,DISTANCE=19,OBJECTIVES=20,PERK=40,EQUIP=100,CRAFT=200,SWATCH=300;
@@ -103,10 +105,21 @@ final class Hud {
         text("Lukewarm Mine and Build Simulator",x,257,24,PAPER,false);
         option(SURVIVAL,x,305,350,"Survival",28);
         option(CREATIVE,x,369,350,"Creative",63);
-        option(EDIT,x,433,350,profile.created?"Edit character":"Create character",19);
-        option(PRACTICE,x,497,350,"Combat practice",World.HAMMER);
-        option(QUIT,x,561,350,"Exit",38);
-        text("Shift   Sprint      E   Inventory      F7   Survey",x,652,16,PAPER,false);
+        option(NEW,x,433,350,"Create New World",1);
+        option(EDIT,x,497,350,profile.created?"Edit character":"Create character",19);
+        option(PRACTICE,x,561,350,"Combat practice",World.HAMMER);
+        option(QUIT,x,625,350,"Exit",38);
+    }
+    void newWorld(){
+        veil(0,0,width,720,146);
+        panel(cx-273,141,546,438);
+        text("Create New World",cx,200,31,PAPER,true);
+        text("Choose a mode to start fresh with a new seed.",cx,244,18,PAPER,true);
+        text("Your old world will be backed up automatically.",cx,274,17,MINT,true);
+        option(FRESH_SURVIVAL,cx-205,307,410,"New Survival World",28);
+        option(FRESH_CREATIVE,cx-205,374,410,"New Creative World",63);
+        option(BACK,cx-205,441,410,"Cancel",-1);
+        text(saveFailed?"Could not save. Check free space and try again.":"Your character and settings stay the same.",cx,540,16,saveFailed?GOLD:MUTED,true);
     }
     void pause(World w,Renderer r){
         veil(0,0,width,720,138);int x=cx-195;
@@ -317,6 +330,7 @@ final class Hud {
         g.setComposite(AlphaComposite.SrcOver);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         if(screen==TITLE)title();
+        if(screen==NEW_WORLD)newWorld();
         if(screen==CREATE)creator();
         if(screen==PAUSE)pause(w,r);
         if(screen==BAG){
