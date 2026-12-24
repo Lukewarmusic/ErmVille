@@ -2,6 +2,12 @@
 
 A desktop voxel sandbox with first-person and third-person cameras. Start in the grasslands, build a shelter and follow the trail into the mine. Creative and Survival each have their own local world.
 
+## Meet TRAVYLEW
+
+Look just right of the trail at spawn, near X 66 and Z 75. TRAVYLEW wanders around the meadow in Creative and Survival. Approach him for a greeting, then press **T** when the prompt appears to hear the next line. Subtitles stay on when you mute the game with **F6**.
+
+The local build plays the supplied stereo track in the main menu at 10% gain. Music fades out when you enter a world. The supplied portrait and song stay local. Without `assets/travylew.png` and `assets/audio/menu.wav`, the renderer uses a plain face and the menu stays silent. The three AI voice clips and six walking clips are included.
+
 ## Survival objectives
 
 Press **O** during play or choose **Esc → Objectives**. The guide starts on and remembers your preference. It stays out of Creative, combat practice and the store tour.

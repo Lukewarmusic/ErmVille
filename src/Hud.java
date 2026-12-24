@@ -307,7 +307,7 @@ final class Hud {
                 goal=Objective.next(w);refreshAt=now+200_000_000L;
             }
         }
-        int hash=Objects.hash(goal,profile.objectives,boss==null?0:boss.hp,danger,bearing,w.vault.prompt,showHit?31*w.lastHit.kind+w.lastHit.hp:-1,w.hitTime>1.77,width,screen,recipe,ready,gear,w.armor.revision,w.training,w.ride.id,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.distance,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
+        int hash=Objects.hash(w.travylew.caption(),goal,profile.objectives,boss==null?0:boss.hp,danger,bearing,w.vault.prompt,showHit?31*w.lastHit.kind+w.lastHit.hp:-1,w.hitTime>1.77,width,screen,recipe,ready,gear,w.armor.revision,w.training,w.ride.id,Arrays.hashCode(profile.palette),profile.style,profile.fov,profile.distance,profile.third,profile.created,action(),w.slot,w.hp,w.creative,w.fly,w.peaceful,w.damage>.72,
             w.notice>0?w.note:"",Arrays.hashCode(w.inv),Arrays.hashCode(w.bar),r.preset,debug?fps:-1,
             debug?w.worldX():0,debug?(int)w.y:0,debug?w.worldZ():0,(int)(progress*12),swing);
         if(img!=null&&lastHash==hash)return null;
@@ -369,6 +369,11 @@ final class Hud {
             if(goal!=null){objectivePanel(rightTop);rightTop+=96;}
             if(!bearing.isEmpty()){
                 veil(width-352,rightTop,335,33,189);text(bearing,width-185,rightTop+22,15,MINT,true);
+            }
+            String dialogue=w.travylew.caption();
+            if(!dialogue.isEmpty()){
+                int span=g.getFontMetrics(new Font(Font.SANS_SERIF,Font.BOLD,17)).stringWidth(dialogue)+46;
+                veil(cx-span/2,512,span,36,207);text(dialogue,cx,536,17,MINT,true);
             }
             if(!w.vault.prompt.isEmpty()&&w.notice<=0){
                 veil(cx-192,545,384,32,177);text(w.vault.prompt,cx,567,16,GOLD,true);

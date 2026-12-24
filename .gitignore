@@ -4,3 +4,6 @@ lib/
 *.class
 *.log
 .idea/
+# Local reference photo and supplied soundtrack
+/assets/travylew.png
+/assets/audio/menu.wav

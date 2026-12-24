@@ -41,6 +41,7 @@ final class Renderer {
         glDeleteShader(a);glDeleteShader(b);return p;
     }
     final Models models;
+    final Portrait portrait;
     final int depth=glGenRenderbuffers();
     final int scene,finish,overlay,grid,tiles,hud,frame,fbo;
     final HashMap<String,Integer> uniforms=new HashMap<>();
@@ -54,7 +55,7 @@ final class Renderer {
     double scale=1;
     World previous;
     int u(String key){return uniforms.computeIfAbsent(key,k->glGetUniformLocation(scene,k));}
-    int uniform(int program,String name){return program==scene?u(name):models.u(name);}
+    int uniform(int program,String name){return program==scene?u(name):program==models.program?models.u(name):portrait.u(name);}
     static int texture(int type,int filter){
         int id=glGenTextures();
         glBindTexture(type,id);
@@ -78,6 +79,7 @@ final class Renderer {
         finishQuality=glGetUniformLocation(finish,"quality");
         finishVision=glGetUniformLocation(finish,"vision");
         models=new Models();
+        portrait=new Portrait(models.empty);
         overlay=program(OVERLAY);
         glUseProgram(scene);
         glUniform1i(u("grid"),0);glUniform1i(u("tiles"),1);
@@ -133,6 +135,8 @@ final class Renderer {
             lights.flip();
         }
         int count=0;
+        var t=w.travylew;
+        if(t.present)glUniform4f(u("feet["+(count++)+"]"),(float)t.x(w),(float)t.y,(float)t.z(w),1.83f);
         for(var e:w.entities){
             if(e.kind==3||e.kind==4||e.kind==World.SHOT)continue;
             glUniform4f(u("feet["+count+"]"),(float)e.x,(float)e.y,(float)e.z,(float)e.height());
@@ -189,8 +193,8 @@ final class Renderer {
             if(back<1){back=0;ex=w.x;ey=w.y+1.62;ez=w.z;}
         }
         double focus=back+(hit==null?6:hit.d());
-        for(int i=0;i<2;i++){
-            int program=i==0?scene:models.program;
+        for(int i=0;i<3;i++){
+            int program=i==0?scene:i==1?models.program:portrait.program;
             glUseProgram(program);
             glUniform3f(uniform(program,"eye"),(float)ex,(float)ey,(float)ez);
             glUniform3f(uniform(program,"forwardDir"),(float)fx,(float)fy,(float)fz);
@@ -238,6 +242,7 @@ final class Renderer {
             models.armor(w.armor,sin(w.stride)*w.gait);
         }
         models.flush(0);
+        portrait.draw(w,time,models.empty);
         if(menu.screen==Hud.PLAY&&back==0&&w.ride.id==0){
             glClear(GL_DEPTH_BUFFER_BIT);
             models.hand(profile,w,wave);

@@ -16,6 +16,40 @@ final class Checks {
         w.x=x;w.y=y;w.z=z;
         check(w.inv[id]>0,"proximity pickup");
     }
+    static void resident()throws Exception{
+        World w=new World(false);
+        Travylew t=w.travylew;Sound audio=new Sound();
+        t.tick(w,audio,.01);
+        check(t.present&&!t.near,"initial resident");
+        w.x=t.x(w);w.z=t.z(w)+2;
+        w.set((int)w.x,27,76,3);
+        t.tick(w,audio,.01);
+        check(!t.near,"no greeting through wall");
+        w.set((int)w.x,27,76,0);
+        t.tick(w,audio,.01);
+        for(int i=0;i<3;i++){
+            check(t.caption().contains(Travylew.LINES[i]),"spoken line "+i);
+            t.talk(audio);check(t.line==(i+1)%3,"no audio overlap");
+            float[] clip=Sound.clip("travylew"+i);
+            check(clip.length>Sound.RATE&&clip.length<=Sound.RATE*Travylew.LENGTH[i],"voice duration");
+            for(int k=0;k<450;k++)t.tick(w,audio,.01);
+            check(t.caption().startsWith("[T]"),"replay prompt");
+            t.talk(audio);
+        }
+        for(int i=0;i<6;i++)check(Sound.clip("walk"+i).length>5000,"step "+i);
+        if(Sound.class.getResource("/audio/menu.wav")!=null)try(var menu=new Sound.Music()){
+            byte[] block=new byte[4096];int peak=0;
+            for(int i=0;i<720;i++){
+                menu.render(block,true);
+                for(int j=0;j<block.length;j+=2)peak=Math.max(peak,Math.abs(Sound.pcm(block,j)));
+            }
+            check(peak>50&&peak<=3277,"music level");
+            for(int i=0;i<24;i++)menu.render(block,false);
+            check(menu.in==null&&menu.gain==0,"menu fade out");
+            System.out.println("Menu WAV verified at 10% gain. Peak sample "+peak+" / 32768");
+        }
+        System.out.println("TRAVYLEW, interaction and sample checks passed");
+    }
     static void physics()throws Exception{
         World w=new World(false);
         w.x=64.5;w.y=50;w.z=64.5;
@@ -47,7 +81,7 @@ final class Checks {
         check(w.entities.stream().anyMatch(m->m.kind==8),"spider");
     }
     public static void main(String[] args)throws Exception{
-        physics(); CombatChecks.run(); TerrainChecks.run(); TravelChecks.run();VaultChecks.run();
+        resident(); physics(); CombatChecks.run(); TerrainChecks.run(); TravelChecks.run();VaultChecks.run();
         World w=new World(false);
         check(!w.collision(w.x,w.y,w.z),"spawn");
         check(!w.fly&&w.hp==16,"survival");

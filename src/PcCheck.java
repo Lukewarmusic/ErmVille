@@ -85,11 +85,12 @@ public final class PcCheck {
                         double elapsed=smoke?1.1:Math.min(.25,t-previousTime);
                         int steps=Math.max(1,(int)Math.ceil(elapsed*100));
                         for(int k=0;k<steps;k++)w.move(elapsed/steps,0,1,false,false,true);
-                        previousTime=t;
                     }else{
                         w.yaw=-.68+.98*cos(t*1.15);w.pitch=-.16+.12*sin(t*1.15);
                     }
                     if(stress){w.stride=t*9;w.gait=1;w.hour=8+14*t/20;}
+                    w.travylew.tick(w,game.audio,min(.1,max(0,t-previousTime)));
+                    previousTime=t;
                     game.target=w.aim();
                     game.draw(t);
                     glfwSwapBuffers(window);glFinish();

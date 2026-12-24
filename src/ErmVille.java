@@ -101,6 +101,7 @@ public final class ErmVille {
         }
     }
     void screen(int mode){
+        audio.menu=mode==Hud.TITLE||mode==Hud.CREATE&&returnScreen==Hud.TITLE;
         ui.screen=mode;ui.recipe=0;ui.gear=ui.ready=dragging=false;ui.buttons.clear();ui.lastHash=-1;
         mining=using=looking=false;target=null;progress=0;
         glfwSetInputMode(window,GLFW_CURSOR,mode==Hud.PLAY?GLFW_CURSOR_DISABLED:GLFW_CURSOR_NORMAL);
@@ -150,6 +151,7 @@ public final class ErmVille {
         if(ui.screen==Hud.PAUSE)return;
         if(k==GLFW_KEY_E){screen(ui.screen==Hud.BAG?Hud.PLAY:Hud.BAG);return;}
         if(k>=GLFW_KEY_1&&k<=GLFW_KEY_7)select(k-GLFW_KEY_1);
+        if(k==GLFW_KEY_T&&ui.screen==Hud.PLAY){world.travylew.talk(audio);return;}
         if(k==GLFW_KEY_F7&&ui.screen==Hud.PLAY)world.vault.locate(world);
         if(k==GLFW_KEY_R&&ui.screen==Hud.PLAY){
             world.ride.toggle(world);using=mining=false;target=null;progress=0;
@@ -245,10 +247,11 @@ public final class ErmVille {
             }
             oldX+=oldOriginX-w.frontier.ox;oldZ+=oldOriginZ-w.frontier.oz;
         }
+        if(tour==0)w.travylew.tick(w,audio,dt);
         if(w.hp<oldHP)audio.play(Sound.Cue.HIT);
         if(w.grounded&&!w.fly&&w.ride.id==0){
             walked+=hypot(w.x-oldX,w.z-oldZ);
-            if(walked>1.7){audio.play(Sound.Cue.STEP);walked=0;}
+            if(walked>1.48){if(!w.wet(w.x,w.y+.1,w.z))audio.play(Sound.Cue.STEP);walked=0;}
         }
         if(w.picked!=0){w.message("+"+w.pickedCount+"  "+ui.names[w.picked]);w.picked=0;}
         swing-=dt;placeDelay-=dt;
@@ -428,6 +431,33 @@ public final class ErmVille {
                 Checks.check(world.inv[5]==2&&world.inv[15]==9,"craft selection");
             }
         }
+        world=new World(false,2269051);
+        screen(Hud.PLAY);ui.profile.third=false;ui.profile.objectives=false;
+        var actor=world.travylew;
+        actor.tick(world,audio,.01);
+        Checks.check(actor.present,"meadow resident");
+        System.out.println("TRAVYLEW mesh: "+renderer.portrait.count/3+" triangles");
+        for(String name:List.of("travylew","portrait","profile","meadow","talk")){
+            world.x=actor.x(world);world.z=actor.z(world)+(name.equals("travylew")?3.40:.68);
+            world.pitch=name.equals("travylew")?-.201:.051;world.y=actor.y;
+            actor.yaw=name.equals("profile")?-.88:0;
+            if(name.equals("meadow")){world.home();actor.yaw=-.38;}
+            if(name.equals("talk")){
+                world.z=actor.z(world)+1.8;world.pitch=-.12;
+                actor.tick(world,audio,.01);
+                Checks.check(actor.line==1&&actor.speaking>0,"greeted near player");
+                keyDown(GLFW_KEY_T);Checks.check(actor.line==1,"no dialogue overlap");
+            }
+            ui.profile.fov=name.equals("meadow")?96:name.equals("travylew")?70:60;
+            ui.screen=name.equals("portrait")||name.equals("profile")?Hud.PAUSE:Hud.PLAY;
+            if(ui.screen==Hud.PAUSE){
+                renderer.render(world,ww,wh,2,null,0,new java.awt.image.BufferedImage(1,1,2),ui,0);
+                ui.lastHash=-1;
+            }else draw(2);
+            Renderer.snapshot(ww,wh,dir.resolve(name+".png"));
+            Checks.check(glGetError()==GL_NO_ERROR,"render "+name);
+        }
+        ui.profile.objectives=true;
         for(String name:List.of("hut","walmart","food","target","lodge","aisle","portal","gate","king","treasure")){
             world=VaultChecks.picture(name);screen(Hud.PLAY);ui.profile.third=false;
             target=world.aim();draw(2);Renderer.snapshot(ww,wh,dir.resolve(name+".png"));

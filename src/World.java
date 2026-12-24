@@ -15,6 +15,7 @@ final class World {
     static final int ZOMBIE=10,GHOST=11,SHOT=12;
     final Armor armor=new Armor();
     final Random rolls=new Random();
+    final Travylew travylew=new Travylew();
     boolean jumped,airJump,training,legacy;
     double wardTimer,hitTime;
     Entity lastHit;
